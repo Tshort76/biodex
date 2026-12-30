@@ -151,6 +151,11 @@ fun buildManifest(
             lng = item.capture.lng,
             locationLabel = item.capture.locationLabel,
             note = item.capture.note,
+            sex = item.capture.sex?.name,
+            insectStage = item.capture.insectStage?.name,
+            ratingHalfStars = item.capture.ratingHalfStars,
+            shiny = item.capture.metadata.shiny,
+            framing = item.capture.metadata.framing?.encode(),
         )
     }
     return BackupManifest(

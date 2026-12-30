@@ -2,8 +2,8 @@ package dev.tlong.biodex.data.photo
 
 import java.io.File
 
-/** ARCHITECTURE.md 4.3: 640 px on the long edge, JPEG quality 85. */
-const val THUMBNAIL_LONG_EDGE_PX = 640
+/** ARCHITECTURE.md 4.3: 1280 px on the long edge, JPEG quality 85. */
+const val THUMBNAIL_LONG_EDGE_PX = 1280
 const val THUMBNAIL_QUALITY = 85
 
 /**

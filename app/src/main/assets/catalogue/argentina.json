@@ -1,5 +1,5 @@
 {
-  "catalogueVersion": 4,
+  "catalogueVersion": 7,
   "regionId": "argentina",
   "regionName": "Argentina",
   "rangeGridWidth": 128,
@@ -2910,7 +2910,8 @@
         "infoUrl": "wikipedia:summary",
         "habitatText": "wikipedia:section:Distribution and habitat",
         "imageAttribution": "wikimedia:imageinfo:extmetadata"
-      }
+      },
+      "sexingHint": "Adult males have a black bib and gray crown. Females are brown with a pale eyebrow."
     },
     {
       "id": "ar-monk-parakeet",
@@ -6032,7 +6033,8 @@
         "infoUrl": "wikipedia:summary",
         "habitatText": "wikipedia:section:Distribution and habitat",
         "imageAttribution": "wikimedia:imageinfo:extmetadata"
-      }
+      },
+      "sexingHint": "Typical adult males are scarlet and dark-backed. Females are gray-brown with a streaked breast and a pinkish or yellowish belly."
     },
     {
       "id": "ar-cattle-tyrant",
@@ -16826,7 +16828,8 @@
         "infoUrl": "wikipedia:summary",
         "habitatText": "wikipedia:section:Distribution and habitat",
         "imageAttribution": "wikimedia:imageinfo:extmetadata"
-      }
+      },
+      "sexingHint": "Adult males have a fleshy comb on the head. Females have no comb."
     },
     {
       "id": "ar-andean-flamingo",
@@ -23126,7 +23129,8 @@
         "infoUrl": "wikipedia:summary",
         "habitatText": "wikipedia:section:Ecology and behavior",
         "imageAttribution": "wikimedia:imageinfo:extmetadata"
-      }
+      },
+      "sexingHint": "Males have blue-gray wings. Females have rusty wings with dark barring."
     },
     {
       "id": "ar-correndera-pipit",
@@ -26000,7 +26004,8 @@
         "infoUrl": "wikipedia:summary",
         "habitatText": "wikipedia:section:Range and population",
         "imageAttribution": "wikimedia:imageinfo:extmetadata"
-      }
+      },
+      "sexingHint": "Mature males are much larger and have a trunk-like nose. Adult females have a short muzzle."
     },
     {
       "id": "ar-south-american-sea-lion",
@@ -39239,6 +39244,128 @@
         "infoUrl": "wikipedia:summary",
         "habitatText": "wikipedia:section:Distribution and habitat",
         "imageAttribution": "wikimedia:imageinfo:extmetadata"
+      }
+    },
+    {
+      "dexNumber": 1,
+      "commonName": "Argentine Cardón",
+      "scientificName": "Leucostele terscheckii",
+      "ecosystemIds": [
+        "ar-monte"
+      ],
+      "habitatText": "Dry valleys and rocky foothills in northwestern Argentina, including Catamarca and Salta.",
+      "description": "A thick, deeply ribbed trunk develops upright side branches. Large white flowers open at night. Also known as Echinopsis terscheckii.",
+      "id": "ar-argentine-cardon",
+      "kingdom": "cacti",
+      "taxClass": "cactus",
+      "silhouetteRes": "sil_cactus",
+      "uses": [],
+      "usesNote": null,
+      "lineage": {
+        "kingdom": "Plantae",
+        "phylum": "Tracheophyta",
+        "class": "Magnoliopsida",
+        "order": "Caryophyllales",
+        "family": "Cactaceae"
+      },
+      "rangeCells": [
+        5160,
+        5288,
+        5415,
+        5416
+      ],
+      "infoUrl": "https://www.gbif.org/species/11023348",
+      "imageUrl": null,
+      "imageAttribution": null,
+      "provenance": {
+        "scientificName": "gbif:11023348",
+        "description": "curated",
+        "habitatText": "curated"
+      }
+    },
+    {
+      "dexNumber": 2,
+      "commonName": "Paper Spine Cactus",
+      "scientificName": "Tephrocactus articulatus",
+      "ecosystemIds": [
+        "ar-monte"
+      ],
+      "habitatText": "Stony ground in the dry Monte shrublands of western Argentina.",
+      "description": "Rounded joints stack into short irregular chains. Some forms bear long, flattened spines that look like curling strips of paper.",
+      "id": "ar-paper-spine-cactus",
+      "kingdom": "cacti",
+      "taxClass": "cactus",
+      "silhouetteRes": "sil_cactus",
+      "uses": [],
+      "usesNote": null,
+      "lineage": {
+        "kingdom": "Plantae",
+        "phylum": "Tracheophyta",
+        "class": "Magnoliopsida",
+        "order": "Caryophyllales",
+        "family": "Cactaceae"
+      },
+      "rangeCells": [
+        5415,
+        5416,
+        5447,
+        5448,
+        5543,
+        5544,
+        5575,
+        5576,
+        5671
+      ],
+      "infoUrl": "https://www.gbif.org/species/7283993",
+      "imageUrl": null,
+      "imageAttribution": null,
+      "provenance": {
+        "scientificName": "gbif:7283993",
+        "description": "curated",
+        "habitatText": "curated"
+      }
+    },
+    {
+      "dexNumber": 3,
+      "commonName": "Patagonian Cushion Cactus",
+      "scientificName": "Maihuenia patagonica",
+      "ecosystemIds": [
+        "ar-steppe"
+      ],
+      "habitatText": "Open ground on the windswept Patagonian steppe.",
+      "description": "Many short stems grow tightly together in a low mound. Small fleshy leaves sit among the pale spines.",
+      "id": "ar-patagonian-cushion-cactus",
+      "kingdom": "cacti",
+      "taxClass": "cactus",
+      "silhouetteRes": "sil_cactus",
+      "uses": [],
+      "usesNote": null,
+      "lineage": {
+        "kingdom": "Plantae",
+        "phylum": "Tracheophyta",
+        "class": "Magnoliopsida",
+        "order": "Caryophyllales",
+        "family": "Cactaceae"
+      },
+      "rangeCells": [
+        5671,
+        5798,
+        5799,
+        5926,
+        5927,
+        6054,
+        6056,
+        6182,
+        6183,
+        6184
+      ],
+      "infoUrl": "https://www.gbif.org/species/3952431",
+      "imageUrl": null,
+      "imageAttribution": null,
+      "provenance": {
+        "scientificName": "gbif:3952431",
+        "description": "curated",
+        "habitatText": "curated"
       }
     }
   ]

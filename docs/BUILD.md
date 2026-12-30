@@ -1,31 +1,60 @@
 # Building BioDex
 
-Everything routine is a `make` target — `make` on its own lists them. This file covers the parts that are setup or judgement rather than a command: what you need installed, how release signing works, and how to get the app onto a phone.
-
-```bash
-make doctor     # check the toolchain and say what is missing
-make check      # JVM + catalogue tests, no phone needed
-make install    # build and install onto an attached phone
-```
+BioDex runs on Android 10 or later. If you have a signed APK, skip to [installing without building](#installing-without-building). To build from source, run the commands below from the repository root. Run `make` to list all targets.
 
 ## Prerequisites
 
-- **JDK 17** (Temurin). On macOS `make` finds it through `/usr/libexec/java_home -v 17`; elsewhere export `JAVA_HOME` yourself and the Makefile will use it.
-- **Android SDK command-line tools**, with `platforms;android-36`, `build-tools;36.0.0` and `platform-tools`.
+- **JDK 17**. On macOS the Makefile uses `/usr/libexec/java_home -v 17`. On other systems set `JAVA_HOME` to the JDK directory.
+- **Android SDK command-line tools** with `platforms;android-36`, `build-tools;36.0.0` and `platform-tools`.
 
-No Android Studio and no system Gradle — the repo carries the Gradle 8.13 wrapper.
-
-Then create `local.properties` at the repo root, naming your SDK. It is git-ignored, so a fresh clone has none and nothing builds until you write it:
+Create a git-ignored `local.properties` in the repository root. Point it at the SDK directory containing `platforms` and `platform-tools`.
 
 ```properties
-sdk.dir=/path/to/android-commandlinetools
+sdk.dir=/absolute/path/to/your/android-sdk
 ```
 
-`make doctor` checks all of this and names whatever is missing.
+The repository includes the Gradle wrapper and field guide assets. The first build may download Gradle and dependencies. Android Studio is optional.
+
+## Build and test without a phone
+
+```bash
+make doctor    # Check local paths, signing setup and connected devices
+make debug     # Write app/build/outputs/apk/debug/app-debug.apk
+make test      # Run JVM tests
+make check     # Run Python tests and force a fresh JVM test run
+```
+
+Use `make check` after changing catalogue assets. Gradle can reuse earlier test results because the JVM test task doesn't track those files as inputs. A release key is optional for local development.
+
+## Installing without building
+
+Copy a signed APK to your phone and tap it in a file manager. Allow installs from that app if Android asks. This works without USB debugging.
+
+### Updating a phone with saved sightings
+
+Android requires the same package ID and signing key for an in-place update. A debug build normally uses the build machine's `~/.android/debug.keystore`. If Android rejects an update, check the key before removing anything.
+
+> [!WARNING]
+> Uninstalling clears local app data and revokes gallery access. [Export the collection and check photo counts](SIGHTINGS.md#back-up-or-move-to-a-new-phone) before switching signing keys or phones. Some photos may need re-linking after import.
+
+For a schema or catalogue update, take a backup first. For developer-managed debug installs, follow the [phone backup procedure](../CLAUDE.md#driving-the-phone) and dry-run the migration on a database copy. After installing, launch BioDex and check that the catalogue and existing sightings load.
+
+## Working on the app over USB
+
+1. Enable developer options by tapping **Build number** seven times under **Settings → About phone**. Enable **USB debugging** in Developer options.
+2. Connect with a data cable, unlock the phone and accept the debugging prompt. Run `adb devices` from the SDK's `platform-tools` directory or add it to your path. Check that the intended device appears as `device`.
+3. Run `make install` from the repository root to build and install the debug APK. For an existing collection, read [the update instructions](#updating-a-phone-with-saved-sightings) first.
+
+Run `make screenshot` to save the connected device's screen to `shot.png`.
+
+## Instrumented tests on a disposable device
+
+> [!CAUTION]
+> `make test-device` uninstalls BioDex. Disconnect your personal phone and use a disposable emulator or test device. Check `adb devices` before running the target.
 
 ## Release signing
 
-A debug APK is fine on your own phone but a poor thing to hand to anyone else: it is marked debuggable, and it is signed with your machine's throwaway `~/.android/debug.keystore`, so nobody can ever install an update built anywhere else. A release build fixes both.
+Use a stable signing key for builds you distribute. Keep a secure backup of the key and passwords so you can sign future updates.
 
 Make a signing key once, **outside the repository**, and keep it somewhere you back up:
 
@@ -47,39 +76,17 @@ keyPassword=…
 make release    # app/build/outputs/apk/release/app-release.apk
 ```
 
-Without `keystore.properties` the build still works and produces an unsigned APK, so a fresh clone is never blocked on a key you do not have.
+Without `keystore.properties`, `make release` produces an unsigned APK. Sign it before installation. Keep signing credentials out of Git.
 
-> **That keystore is the app's identity for good.** Android will only accept an update signed by the same key. Lose it and everyone with the app installed has to uninstall it — losing their collection — before they can install anything you build afterwards. It lives outside git on purpose, which means git is not backing it up for you.
-
-Code shrinking (R8) is deliberately switched off for release. Every library here ships its own keep rules so it would most likely work, but the way it fails is silent — a stripped serializer breaks the *add your own species* fetch or a backup import at run time, with nothing wrong at build time. `app/proguard-rules.pro` carries the rules; turning it on is a change to make with a phone in hand and those two paths exercised.
-
-## Installing without building
-
-Sideloading an APK does **not** require developer options or USB debugging — that is only needed for `adb`. Copy the APK to the phone, tap it, and allow installs from whichever app you opened it with when Android asks.
-
-A debug and a release APK cannot coexist or replace each other, so uninstall one before installing the other.
-
-## Working on the app over USB
-
-On the phone: Settings → About phone → tap *Build number* seven times, then Settings → System → Developer options → **USB debugging**. Plug in with a data-capable cable and accept the "Allow USB debugging?" prompt. `adb devices` should read `device`, not `unauthorized`. Turning on **Stay awake** in the same menu saves a lot of unlocking.
-
-```bash
-make install        # build and install
-make test-device    # instrumented tests on the phone
-make screenshot     # writes shot.png
-```
-
-> `make test-device` **uninstalls the app when it finishes.** If BioDex disappears from your phone after a test run, that is why — `make install` puts it back.
+Release builds leave R8 shrinking disabled. If enabling it, check the rules in `app/proguard-rules.pro` and exercise species lookup and backup import on a test device. Both rely on serialization at runtime.
 
 ## Rebuilding the catalogue
 
-The bundled catalogue asset is generated and committed, so no ordinary build touches the network:
+The checked-in catalogue is ready to use. Only rebuild it when working on catalogue content.
 
 ```bash
-make catalogue        # rebuild app/src/main/assets/catalogue/pacific.json
-make catalogue-test   # the pipeline's own tests
+make catalogue        # Rebuild Pacific USA and Argentina
+make catalogue-test   # Run the catalogue pipeline tests
 ```
 
-Responses cache under `tools/catalogue/cache/` (git-ignored), so a re-run makes zero HTTP requests; pass `--refresh` to `build_catalogue.py` to bypass the cache. A cold run is slow and hits four public APIs. See `tools/catalogue/README.md`.
-
-One trap worth knowing: the catalogue asset is **not** an input to the Gradle test task, so after changing it `make test` can report success off stale results. `make check` uses `--rerun-tasks` for exactly this reason.
+A cold build fetches data from public services. Responses are cached in `tools/catalogue/cache/`. Pass `--refresh` to `build_catalogue.py` to refresh cached data. Bump the affected region's `catalogueVersion` when changing content and run `make check`. See the [catalogue guide](../tools/catalogue/README.md).

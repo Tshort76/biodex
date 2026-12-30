@@ -1,8 +1,15 @@
 package dev.tlong.biodex.data.backup
 
+import dev.tlong.biodex.domain.PhotoFraming
 import dev.tlong.biodex.data.photo.localCopyRelativePath
 import dev.tlong.biodex.data.photo.thumbnailRelativePath
 import dev.tlong.biodex.domain.Capture
+import dev.tlong.biodex.domain.Coordinates
+import dev.tlong.biodex.domain.InsectStage
+import dev.tlong.biodex.domain.PhotoRating
+import dev.tlong.biodex.domain.PhotoReference
+import dev.tlong.biodex.domain.SightingMetadata
+import dev.tlong.biodex.domain.SightingSex
 import dev.tlong.biodex.domain.SpeciesSource
 import dev.tlong.biodex.domain.USER_DEX_NUMBER_BASE
 
@@ -148,24 +155,26 @@ fun planImport(manifest: BackupManifest, local: LocalSnapshot): ImportPlan {
                 capture = Capture(
                     id = archived.id,
                     speciesId = archived.speciesId,
-                    // Provenance only: the URI belonged to another device's gallery. No
-                    // grant is taken for it, and resolution short-circuits to the local
-                    // copy whenever the archive carried one.
-                    //
-                    // A null carries through as a null (M41). The comment above about a
-                    // reference resolving as `Revoked` on a new phone and offering a re-link
-                    // — "which is the truth about it" — is exactly what must *not* happen
-                    // here: for a photoless capture there is nothing to re-link, and the
-                    // truth about it is that there never was a photograph.
-                    photoUri = archived.photoUri,
-                    thumbPath = archived.photoUri?.let { thumbnailRelativePath(archived.id) },
-                    localCopyPath = archived.photoEntry?.let { localCopyRelativePath(archived.id) },
+                    // Keep the URI for relinking, never assume its grant survived a restore.
+                    photo = archived.photoUri?.let { uri ->
+                        PhotoReference(
+                            uri,
+                            thumbnailRelativePath(archived.id),
+                            archived.photoEntry?.let { localCopyRelativePath(archived.id) },
+                        )
+                    },
                     takenAt = archived.takenAt,
-                    lat = archived.lat,
-                    lng = archived.lng,
+                    coordinates = Coordinates.from(archived.lat, archived.lng),
                     locationLabel = archived.locationLabel,
                     note = archived.note,
                     createdAt = archived.createdAt,
+                    metadata = SightingMetadata(
+                        SightingSex.fromStoredName(archived.sex),
+                        InsectStage.fromStoredName(archived.insectStage),
+                        PhotoRating.from(archived.ratingHalfStars),
+                        PhotoFraming.decode(archived.framing).takeIf { archived.photoUri != null },
+                        shiny = archived.shiny,
+                    ),
                 ),
                 thumbEntry = archived.thumbEntry,
                 photoEntry = archived.photoEntry,
@@ -237,7 +246,7 @@ fun withRestoredFiles(plan: ImportPlan, restoredEntries: Set<String>): ImportPla
         val thumbRestored = planned.thumbEntry != null && planned.thumbEntry in restoredEntries
         planned.copy(
             capture = planned.capture.copy(
-                localCopyPath = if (photoRestored) planned.capture.localCopyPath else null,
+                photo = planned.capture.photo?.let { if (photoRestored) it else it.copy(localCopyPath = null) },
             ),
             photoEntry = planned.photoEntry.takeIf { photoRestored },
             thumbEntry = planned.thumbEntry.takeIf { thumbRestored },

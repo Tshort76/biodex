@@ -5,6 +5,7 @@ import coil3.ImageLoader
 import coil3.disk.DiskCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import coil3.request.CachePolicy
 import java.io.File
 import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
@@ -13,16 +14,8 @@ import okio.Path.Companion.toOkioPath
 const val IMAGE_CACHE_DIR = "coil_images"
 const val IMAGE_CACHE_BYTES = 250L * 1024 * 1024
 
-/**
- * The app's one Coil `ImageLoader` (ARCHITECTURE.md 5.3). Two things here are load-bearing:
- *
- * - **The disk cache is what makes S02 true.** Without it Coil keeps only a memory cache, and
- *   a reference image would be re-fetched on every cold start — so a previously viewed entry
- *   would be blank in the field.
- * - **The OkHttp fetcher must be registered explicitly.** Coil 3 ships no network fetcher in
- *   its core artifact; remote URLs silently fail without this (1.2's note on `coil-network-okhttp`).
- *   Registering the app's shared client also gets Wikimedia the descriptive User-Agent it
- *   requires, via the interceptor `AppContainer` installs.
+/** Online identification previews can use memory. The disk cache is retained so
+ * Settings can measure and clear downloads from previous versions (D117).
  */
 fun buildImageLoader(
     context: Context,
@@ -36,5 +29,6 @@ fun buildImageLoader(
             .maxSizeBytes(IMAGE_CACHE_BYTES)
             .build()
     }
+    .diskCachePolicy(CachePolicy.DISABLED)
     .crossfade(true)
     .build()

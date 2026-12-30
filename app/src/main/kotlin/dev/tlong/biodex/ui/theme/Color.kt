@@ -27,6 +27,7 @@ data class BioDexColors(
     val stopSoft: Color,
     val sil: Color,
     val silBg: Color,
+    val sketchShade: Color,
 )
 
 val LightDexColors = BioDexColors(
@@ -46,6 +47,7 @@ val LightDexColors = BioDexColors(
     stopSoft = Color(0xFFF6E6E4),
     sil = Color(0xFF3A4148),
     silBg = Color(0xFFE7E9E3),
+    sketchShade = Color.Transparent,
 )
 
 val DarkDexColors = BioDexColors(
@@ -65,6 +67,7 @@ val DarkDexColors = BioDexColors(
     stopSoft = Color(0xFF33201E),
     sil = Color(0xFF11151A),
     silBg = Color(0xFF2B333B),
+    sketchShade = Color.Black.copy(alpha = 0.30f),
 )
 
 val LocalDexColors = staticCompositionLocalOf { LightDexColors }

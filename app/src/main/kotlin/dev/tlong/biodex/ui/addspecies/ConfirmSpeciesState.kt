@@ -84,7 +84,7 @@ sealed interface ConfirmSpeciesUiState {
         /** D69. The dex already holds what the card resolved to, so it offers that entry instead. */
         val alreadyHeld: HeldSpecies? = null,
         /** D78: the draft carries a photo, so accepting adds the species and captures it. */
-        val capturesPhoto: Boolean = false,
+        val capturedPhotoUri: String? = null,
         /** D69. A held species the typed name is a letter or two off — offered, never enforced. */
         val nearMiss: HeldSpecies? = null,
     ) : ConfirmSpeciesUiState {
@@ -129,7 +129,7 @@ sealed interface ConfirmSpeciesUiState {
         val acceptLabel: String
             get() = when {
                 isBackfill -> "Save these details"
-                capturesPhoto -> "Add and capture — $dexLabel ${fields.commonName}"
+                capturedPhotoUri != null -> "Add and capture — $dexLabel ${fields.commonName}"
                 willBeDetailsPending -> "Add to my dex — $dexLabel ${fields.commonName} (details pending)"
                 else -> "Add to my dex — $dexLabel ${fields.commonName}"
             }
@@ -204,7 +204,7 @@ fun confirmCardState(
         typedScientificName = edits.values?.scientificName
             ?.takeIf { SpeciesField.SCIENTIFIC_NAME in edits.editedFields },
         alreadyHeld = heldMatch(fields, held, exceptId = existing?.id),
-        capturesPhoto = draft.photo != null,
+        capturedPhotoUri = draft.photo?.uri,
         nearMiss = nearMissFor(draft.typedName, held, exceptId = existing?.id),
     )
 }
@@ -224,7 +224,8 @@ internal fun nearMissFor(typedName: String, held: List<SpeciesSummary>, exceptId
  */
 internal fun heldMatch(fields: SpeciesFields, held: List<SpeciesSummary>, exceptId: String? = null): HeldSpecies? {
     fun same(a: String?, b: String?) = a != null && b != null && SearchMatch.fold(a) == SearchMatch.fold(b)
-    val match = held.firstOrNull { it.id != exceptId && same(it.scientificName, fields.scientificName) }
+    val match = held.firstOrNull { it.id != exceptId && it.scientificName != null && fields.scientificName != null &&
+            SearchMatch.binomial(it.scientificName) == SearchMatch.binomial(fields.scientificName) }
         ?: held.firstOrNull { it.id != exceptId && same(it.commonName, fields.commonName) }
         ?: return null
     return heldSpecies(match)

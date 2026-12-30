@@ -239,3 +239,75 @@ val MIGRATION_11_12 = object : Migration(11, 12) {
         db.execSQL("DROP TABLE IF EXISTS `species_links`")
     }
 }
+
+/** D108. Existing species get their field marks on catalogue import, and old sightings stay untagged. */
+val MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE species ADD COLUMN sexingHint TEXT")
+        db.execSQL("ALTER TABLE captures ADD COLUMN sex TEXT")
+    }
+}
+
+/** D111. Existing captures have no recorded insect stage. */
+val MIGRATION_13_14 = object : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE captures ADD COLUMN insectStage TEXT")
+    }
+}
+
+/** D112. Previously saved sightings have no rating. */
+val MIGRATION_14_15 = object : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE captures ADD COLUMN ratingHalfStars INTEGER")
+    }
+}
+
+/** D119. Existing photos keep their original composition. */
+val MIGRATION_15_16 = object : Migration(15, 16) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE captures ADD COLUMN framing TEXT")
+    }
+}
+
+/** D125. Only the owner awards Shiny. */
+val MIGRATION_16_17 = object : Migration(16, 17) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE captures ADD COLUMN shiny INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/** D128. Switch eligible sketch covers to the highest-rated linked photo once. */
+val MIGRATION_17_18 = object : Migration(17, 18) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            UPDATE entries
+            SET preferOwnPhoto = 1
+            WHERE preferOwnPhoto = 0 AND favoriteCaptureId IS NULL AND EXISTS (
+                SELECT 1 FROM captures
+                WHERE captures.speciesId = entries.speciesId
+                  AND photoUri IS NOT NULL AND thumbPath IS NOT NULL
+                  AND ratingHalfStars BETWEEN 5 AND 6
+            )
+            """.trimIndent(),
+        )
+    }
+}
+
+/** D128. A legacy favorite on a Sketch entry is dormant. Clear it to enable automatic ranking. */
+val MIGRATION_18_19 = object : Migration(18, 19) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            UPDATE entries
+            SET preferOwnPhoto = 1, favoriteCaptureId = NULL
+            WHERE preferOwnPhoto = 0 AND EXISTS (
+                SELECT 1 FROM captures
+                WHERE captures.speciesId = entries.speciesId
+                  AND photoUri IS NOT NULL AND thumbPath IS NOT NULL
+                  AND ratingHalfStars BETWEEN 4 AND 6
+            )
+            """.trimIndent(),
+        )
+    }
+}

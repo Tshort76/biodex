@@ -1,7 +1,9 @@
 package dev.tlong.biodex.ui.identify
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -13,27 +15,23 @@ import dev.tlong.biodex.data.photo.PhotoGateway
 import dev.tlong.biodex.data.photo.PlaceNamer
 import dev.tlong.biodex.data.place.PlaceGazetteer
 import dev.tlong.biodex.data.repo.DexRepository
+import dev.tlong.biodex.domain.Coordinates
 import dev.tlong.biodex.domain.PlaceAnswer
+import dev.tlong.biodex.domain.SightingMetadata
 import dev.tlong.biodex.media.NetworkMonitor
+import dev.tlong.biodex.ui.capture.CaptureWorkflow
 import dev.tlong.biodex.ui.capture.PickedPhoto
-import dev.tlong.biodex.ui.capture.PlaceSearchState
-import dev.tlong.biodex.ui.capture.placeAnswerFor
-import dev.tlong.biodex.ui.capture.placeSearchState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -41,7 +39,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** D78: where the Identify screen sends the user next. */
 sealed interface IdentifyEvent {
     /** Recorded against a species the dex held. [isFirst] plays the reveal (M09). */
-    data class Captured(val speciesId: String, val isFirst: Boolean) : IdentifyEvent
+    data class Captured(val speciesId: String, val isFirst: Boolean, val personalBest: Int?) : IdentifyEvent
 
     /**
      * The name is new to the dex: the add card takes it, with this photo and its place (Q02),
@@ -71,6 +69,8 @@ class IdentifyViewModel(
     private val lookups: SpeciesLookupRepository,
     private val network: NetworkMonitor,
     private val placeNamer: PlaceNamer = PlaceNamer.None,
+    savedState: SavedStateHandle,
+    autoOpenLens: Boolean,
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
@@ -79,12 +79,8 @@ class IdentifyViewModel(
     private val asked = MutableStateFlow<Pair<String, Int>?>(null)
     private val selectedId = MutableStateFlow<String?>(null)
 
-    /**
-     * Set when Lens opens; the next clipboard read fills the search, and only that one. A photo
-     * shared in (D83) starts set: the usual way here is Lens in Google Photos, copy, then share.
-     */
-    private var lensOpened = photo.shared
-    private val capturing = MutableStateFlow(false)
+    internal val lens = LensHandoff(savedState, photo.shared, autoOpenLens)
+    val workflow = CaptureWorkflow(viewModelScope, registrar, gazetteer, repository.placeLabels())
 
     /** Null while the EXIF read runs; then whether the photo carries coordinates. */
     private val located = MutableStateFlow<Boolean?>(null)
@@ -92,10 +88,6 @@ class IdentifyViewModel(
     /** D92: the question to copy for Lens — null until the photo's place is named, or when it has none. */
     private val _lensPrompt = MutableStateFlow<String?>(null)
     val lensPrompt: StateFlow<String?> = _lensPrompt
-
-    /** The action waiting on the place prompt; null when none is. */
-    private val pending = MutableStateFlow<(suspend (PlaceAnswer?) -> Unit)?>(null)
-    private val placeQuery = MutableStateFlow("")
 
     private val events = Channel<IdentifyEvent>(Channel.BUFFERED)
     val eventFlow = events.receiveAsFlow()
@@ -117,33 +109,27 @@ class IdentifyViewModel(
         species = repository.speciesSummaries(),
         query = query,
         selectedId = selectedId,
-        capturing = capturing,
+        capturing = workflow.busy,
         online = online,
     ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), IdentifyUiState(photo))
 
-    val placePrompt: StateFlow<PlaceSearchState?> = combine(
-        pending,
-        placeSearchState(
-            query = placeQuery,
-            gazetteer = flow { emit(gazetteer.places()) }.onStart { emit(emptyList()) },
-            recent = repository.placeLabels(),
-        ).flowOn(Dispatchers.Default),
-    ) { action, search -> search.takeIf { action != null } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    private val prepareLensPrompt = viewModelScope.launch {
+        val facts = withContext(Dispatchers.IO) { photos.readExif(photo.uri) }
+        located.value = Coordinates.from(facts.lat, facts.lng) != null
+        val lat = facts.lat ?: return@launch
+        val lng = facts.lng ?: return@launch
+        _lensPrompt.value = lensPromptFor(
+            withContext(Dispatchers.IO) { withTimeoutOrNull(PLACE_NAME_TIMEOUT_MS) { placeNamer.nameFor(lat, lng) } },
+        )
+    }
 
-    init {
-        viewModelScope.launch {
-            val facts = withContext(Dispatchers.IO) { photos.readExif(photo.uri) }
-            located.value = facts.lat != null && facts.lng != null
-            val lat = facts.lat ?: return@launch
-            val lng = facts.lng ?: return@launch
-            _lensPrompt.value = lensPromptFor(
-                withContext(Dispatchers.IO) { withTimeoutOrNull(PLACE_NAME_TIMEOUT_MS) { placeNamer.nameFor(lat, lng) } },
-            )
-        }
+    /** Bound the time before Lens opens, including EXIF reads from cloud-backed photos. */
+    suspend fun awaitLensPrompt() {
+        withTimeoutOrNull(PLACE_NAME_TIMEOUT_MS) { prepareLensPrompt.join() }
     }
 
     fun onQueryChange(value: String) {
+        lens.skipAutoOpen()
         query.value = value
     }
 
@@ -160,20 +146,7 @@ class IdentifyViewModel(
         selectedId.value = if (selectedId.value == speciesId) null else speciesId
     }
 
-    fun onLensOpened() {
-        lensOpened = true
-    }
-
-    /**
-     * The route reads the clipboard whenever the screen regains focus; it counts only on the
-     * way back from Lens, so something copied before the photo was picked never fills the search.
-     */
-    fun onClipboard(text: String?) {
-        if (!lensOpened) return
-        // D92: still the question copied for Lens — nothing was copied there yet, so keep waiting.
-        if (text != null && text == _lensPrompt.value) return
-        lensOpened = false
-        val name = nameFromClipboard(text) ?: return
+    fun onLensName(name: String) {
         query.value = name
         // D90: a name from Lens is one paste, not typing, so it is looked up without a tap.
         viewModelScope.launch {
@@ -182,67 +155,28 @@ class IdentifyViewModel(
     }
 
     /** D81: capture the species the dex holds, or — when it holds none by that name — add it. */
-    fun onRegister() {
+    fun onRegister(metadata: SightingMetadata) {
         val state = uiState.value
         if (!state.canRegister) return
         val species = state.target
+        val hasGps: suspend () -> Boolean = { located.first { it != null } == true }
         if (species != null) {
-            withPlace { place -> record(species.id, place) }
+            workflow.register(
+                photo, species.id, metadata, hasGps,
+                onSaved = { events.send(IdentifyEvent.Captured(it.speciesId, it.isFirst, it.personalBest)) },
+                onUnreadable = { events.send(IdentifyEvent.Unreadable) },
+            )
         } else {
             val name = state.addableName ?: return
-            val prefetched = state.prefetched
-            withPlace { place -> events.send(IdentifyEvent.Add(name, photo, place, prefetched)) }
+            workflow.withPlace(photo, hasGps) { place ->
+                events.send(IdentifyEvent.Add(name, photo, place, state.prefetched))
+                true
+            }
         }
     }
 
-    fun onPlaceQueryChange(value: String) {
-        placeQuery.value = value
-    }
-
-    fun onPlaceEntered(typed: String) {
-        val answer = placeAnswerFor(typed, placePrompt.value ?: return) ?: return
-        val action = pending.value ?: return
-        pending.value = null
-        placeQuery.value = ""
-        viewModelScope.launch { action(answer) }
-    }
-
-    fun onPlacePromptDismissed() {
-        pending.value = null
-        placeQuery.value = ""
-    }
-
-    /** Back without a capture: the grant the pick took is handed back unless a capture uses it. */
     fun onLeave() {
-        viewModelScope.launch {
-            if (repository.captureCountForUri(photo.uri) == 0) photos.releaseGrant(photo.uri)
-        }
-    }
-
-    /** Runs [action] with no place when the photo has one, and after the prompt when not. */
-    private fun withPlace(action: suspend (PlaceAnswer?) -> Unit) {
-        viewModelScope.launch {
-            if (located.first { it != null } == true) action(null) else pending.value = action
-        }
-    }
-
-    private suspend fun record(speciesId: String, place: PlaceAnswer?) {
-        capturing.value = true
-        val result = registrar.register(
-            speciesId,
-            photo.uri,
-            locationLabel = place?.label,
-            placeLat = place?.lat,
-            placeLng = place?.lng,
-        )
-        when (result) {
-            is CaptureRegistrar.RegisterResult.Registered ->
-                events.send(IdentifyEvent.Captured(speciesId, result.isFirst))
-            is CaptureRegistrar.RegisterResult.ThumbnailFailed -> events.send(IdentifyEvent.Unreadable)
-            // The door's own rule (D60) disagreeing with the EXIF read: ask, rather than fail.
-            CaptureRegistrar.RegisterResult.PlaceMissing -> pending.value = { p -> record(speciesId, p) }
-        }
-        capturing.value = false
+        viewModelScope.launch { registrar.releaseUnusedGrant(photo.uri) }
     }
 
     companion object {
@@ -260,6 +194,8 @@ class IdentifyViewModel(
                         lookups = container.speciesLookupRepository,
                         network = container.networkMonitor,
                         placeNamer = container.placeNamer,
+                        savedState = createSavedStateHandle(),
+                        autoOpenLens = container.settings.autoOpenLensNow(),
                     )
                 }
             }

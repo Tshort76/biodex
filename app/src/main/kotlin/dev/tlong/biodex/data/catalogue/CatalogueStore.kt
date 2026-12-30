@@ -57,17 +57,7 @@ class RoomCatalogueStore(private val db: AppDatabase) : CatalogueStore {
         // its sightings before it goes. The user's choices on the entry win where the curated
         // row has none; the caught date is re-derived from the moved photos below.
         for ((from, into) in plan.merges) {
-            val moving = db.entryDao().entryOnce(from)
-            if (moving != null) {
-                val held = db.entryDao().entryOnce(into)
-                db.entryDao().upsert(
-                    held?.copy(
-                        favoriteCaptureId = held.favoriteCaptureId ?: moving.favoriteCaptureId,
-                        preferOwnPhoto = held.preferOwnPhoto || moving.preferOwnPhoto,
-                    ) ?: moving.copy(speciesId = into),
-                )
-            }
-            db.captureDao().moveToSpecies(from, into)
+            moveSightings(db, from, into)
         }
         if (plan.merges.isNotEmpty()) {
             db.speciesDao().deleteByIds(plan.merges.keys.toList())

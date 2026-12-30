@@ -2,6 +2,7 @@ package dev.tlong.biodex.data.backup
 
 import dev.tlong.biodex.data.photo.PhotoRef
 import dev.tlong.biodex.domain.Capture
+import dev.tlong.biodex.domain.PhotoReference
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -103,9 +104,7 @@ fun capture(
 ) = Capture(
     id = id,
     speciesId = speciesId,
-    photoUri = photoUri,
-    thumbPath = thumbPath,
-    localCopyPath = localCopyPath,
+    photo = PhotoReference(photoUri, thumbPath, localCopyPath),
     takenAt = createdAt,
     locationLabel = null,
     note = null,

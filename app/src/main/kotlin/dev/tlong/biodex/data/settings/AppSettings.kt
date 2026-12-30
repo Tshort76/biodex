@@ -24,6 +24,22 @@ class AppSettings(context: Context) {
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    private val trackedAnimals = MutableStateFlow(prefs.getStringSet("dimorphic", null).orEmpty().toSet())
+    val dimorphicSpecies = trackedAnimals.asStateFlow()
+
+    fun trackSex(id: String, enabled: Boolean) {
+        val ids = if (enabled) trackedAnimals.value + id else trackedAnimals.value - id
+        prefs.edit().putStringSet("dimorphic", ids).apply()
+        trackedAnimals.value = ids
+    }
+
+    /** D127. Applies only to incoming image shares. */
+    fun autoOpenLensNow(): Boolean = prefs.getBoolean(KEY_AUTO_OPEN_LENS, true)
+
+    fun setAutoOpenLens(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_OPEN_LENS, enabled).apply()
+    }
+
     private val _keepLocalCopy = MutableStateFlow(keepLocalCopyNow())
 
     /** For the Settings screen's switch. */
@@ -60,15 +76,8 @@ class AppSettings(context: Context) {
     // not know the enum, which lives with the screen that uses it.
     // -----------------------------------------------------------------------
 
-    private val _dexSort = MutableStateFlow(dexSortNow())
-
-    /**
-     * The grid collects this rather than reading the key once, so a change made on the
-     * Settings screen reaches a grid that is already composed behind it.
-     */
+    private val _dexSort = MutableStateFlow(prefs.getString(KEY_DEX_SORT, null))
     val dexSort: StateFlow<String?> = _dexSort.asStateFlow()
-
-    fun dexSortNow(): String? = prefs.getString(KEY_DEX_SORT, null)
 
     fun setDexSort(wireName: String) {
         prefs.edit().putString(KEY_DEX_SORT, wireName).apply()
@@ -92,6 +101,7 @@ class AppSettings(context: Context) {
 
     companion object {
         const val PREFS_NAME = "settings"
+        private const val KEY_AUTO_OPEN_LENS = "auto_open_lens"
 
         /** D94: absent until the user first switches region; the Pacific stands in. */
         const val KEY_ACTIVE_REGION = "active_region"

@@ -28,7 +28,7 @@ interface PhotoGateway {
     fun readExif(uri: String): ExifFacts
 
     /**
-     * 4.1 step 3 / 4.3: decode, scale to 640 px on the long edge, write
+     * 4.1 step 3 / 4.3: decode, scale to at most 1280 px on the long edge, write
      * `thumbnails/<captureId>.jpg` under `filesDir`. Returns the **relative** path, or null
      * when the photo could not be decoded — which aborts the registration, because a capture
      * row without its thumbnail is exactly the row M11/M12 cannot honour.
@@ -58,13 +58,3 @@ interface PhotoGateway {
      */
     fun galleryUriFor(sharedUri: String): String? = null
 }
-
-/**
- * The upload's long edge. Pl@ntNet's preferred size is **unverified** — the documentation was
- * not reachable when this was written — so 1,024 px is chosen as the size that is comfortably
- * enough for a classifier to work on a leaf or a flower while keeping the upload small enough
- * to finish on a phone signal in the field.
- */
-
-/** High enough that re-compression does not cost the classifier detail it needs. */
-const val UPLOAD_JPEG_QUALITY = 85

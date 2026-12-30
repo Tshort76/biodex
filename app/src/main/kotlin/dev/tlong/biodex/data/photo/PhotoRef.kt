@@ -23,7 +23,7 @@ sealed interface PhotoRef {
     /**
      * The grant is intact but the bytes are not here — typically a cloud-only Google Photos
      * item with the device offline. Transient: show the thumbnail and say so; retry on the
-     * next view, do not offer a re-link.
+     * next view and allow re-linking in case the local file was removed.
      */
     data object Unavailable : PhotoRef
 
@@ -43,13 +43,13 @@ sealed interface PhotoRef {
     val isFullSizeShowable: Boolean get() = this is Available || this is LocalCopy
 
     /** Whether the "your photo is gone, point me at it" offer makes any sense (4.2). */
-    val isRelinkable: Boolean get() = this is Revoked
+    val isRelinkable: Boolean get() = this is Revoked || this is Unavailable
 }
 
 /**
  * The one place the exception-to-state mapping of 4.2 lives, kept pure so the JVM suite pins
  * it. `SecurityException` means the grant is gone; a missing file or any other I/O failure
- * with the grant intact is the cloud-only case.
+ * with the grant intact is ambiguous.
  *
  * This mapping is an assertion about what Android throws, and nobody has run it on a phone
  * yet. When a device refines it, this function is the only thing that changes.

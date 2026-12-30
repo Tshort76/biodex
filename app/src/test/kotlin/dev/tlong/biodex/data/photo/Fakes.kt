@@ -1,7 +1,13 @@
 package dev.tlong.biodex.data.photo
 
+import dev.tlong.biodex.domain.PhotoFraming
 import dev.tlong.biodex.domain.Capture
+import dev.tlong.biodex.domain.Coordinates
 import dev.tlong.biodex.domain.Entry
+import dev.tlong.biodex.domain.InsectStage
+import dev.tlong.biodex.domain.PhotoRating
+import dev.tlong.biodex.domain.PhotoReference
+import dev.tlong.biodex.domain.SightingSex
 
 /**
  * In-memory stand-ins for Room and for Android, so the whole core loop — register, delete,
@@ -38,19 +44,42 @@ class FakeCaptureStore : CaptureStore {
     }
 
     override suspend fun applyDeletion(plan: CaptureDeletionPlan) {
-        if (plan.clearFavorite) {
+        if (entries[plan.speciesId]?.favoriteCaptureId == plan.captureId) {
             entries[plan.speciesId] = entries.getValue(plan.speciesId).copy(favoriteCaptureId = null)
         }
         captures.remove(plan.captureId)
         if (plan.deleteEntry) entries.remove(plan.speciesId) else syncCaughtAt(plan.speciesId)
     }
 
-    override suspend fun setFavoriteCapture(speciesId: String, captureId: String?) {
-        entries[speciesId] = entries.getValue(speciesId).copy(favoriteCaptureId = captureId)
+    override suspend fun setCover(speciesId: String, preferOwnPhoto: Boolean, captureId: String?) {
+        entries[speciesId] = entries.getValue(speciesId).copy(
+            preferOwnPhoto = preferOwnPhoto, favoriteCaptureId = captureId,
+        )
     }
 
-    override suspend fun setPreferOwnPhoto(speciesId: String, preferOwnPhoto: Boolean) {
-        entries[speciesId] = entries.getValue(speciesId).copy(preferOwnPhoto = preferOwnPhoto)
+    override suspend fun setShiny(captureId: String, shiny: Boolean) {
+        val row = captures.getValue(captureId)
+        captures[captureId] = row.copy(metadata = row.metadata.copy(shiny = shiny))
+    }
+
+    override suspend fun setCaptureSex(captureId: String, sex: SightingSex?) {
+        val row = captures.getValue(captureId)
+        captures[captureId] = row.copy(metadata = row.metadata.copy(sex = sex))
+    }
+
+    override suspend fun setCaptureInsectStage(captureId: String, stage: InsectStage?) {
+        val row = captures.getValue(captureId)
+        captures[captureId] = row.copy(metadata = row.metadata.copy(insectStage = stage))
+    }
+
+    override suspend fun setFraming(captureId: String, framing: PhotoFraming?) {
+        val row = captures.getValue(captureId)
+        captures[captureId] = row.copy(metadata = row.metadata.copy(framing = framing))
+    }
+
+    override suspend fun setCaptureRating(captureId: String, rating: PhotoRating) {
+        val row = captures.getValue(captureId)
+        captures[captureId] = row.copy(metadata = row.metadata.copy(rating = rating))
     }
 
     override suspend fun updateCaptureReference(
@@ -59,19 +88,21 @@ class FakeCaptureStore : CaptureStore {
         thumbPath: String,
     ) {
         captures[captureId] = captures.getValue(captureId)
-            .copy(photoUri = photoUri, thumbPath = thumbPath)
+            .copy(photo = PhotoReference(photoUri, thumbPath, captures.getValue(captureId).localCopyPath))
     }
 
     override suspend fun clearCaptureReference(captureId: String) {
-        captures[captureId] = captures.getValue(captureId)
-            .copy(photoUri = null, thumbPath = null, localCopyPath = null)
+        val row = captures.getValue(captureId)
+        if (entries[row.speciesId]?.favoriteCaptureId == captureId) {
+            entries[row.speciesId] = entries.getValue(row.speciesId).copy(favoriteCaptureId = null)
+        }
+        captures[captureId] = row.copy(photo = null, metadata = row.metadata.copy(framing = null))
     }
 
     override suspend fun applyPlaceBackfill(plan: PlaceBackfillPlan) {
         val c = captures.getValue(plan.captureId)
         captures[plan.captureId] = c.copy(
-            lat = plan.lat,
-            lng = plan.lng,
+            coordinates = Coordinates(plan.lat, plan.lng),
             locationLabel = c.locationLabel ?: plan.locationLabel,
         )
     }
@@ -81,7 +112,9 @@ class FakeCaptureStore : CaptureStore {
         val entry = entries[speciesId] ?: return null
         val mine = captures.values.filter { it.speciesId == speciesId }
         return mine.firstOrNull { it.id == entry.favoriteCaptureId }?.thumbPath
-            ?: mine.filter { it.thumbPath != null }.minByOrNull { it.createdAt }?.thumbPath
+            ?: mine.filter { it.thumbPath != null }.sortedWith(
+                compareByDescending<Capture> { it.ratingHalfStars }.thenBy { it.createdAt }.thenBy { it.id },
+            ).firstOrNull()?.thumbPath
     }
 }
 

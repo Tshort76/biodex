@@ -1,16 +1,13 @@
 package dev.tlong.biodex.data.photo
 
+import dev.tlong.biodex.domain.PhotoFraming
+import dev.tlong.biodex.domain.PhotoRating
+import dev.tlong.biodex.domain.SightingSex
+import dev.tlong.biodex.domain.InsectStage
 import dev.tlong.biodex.domain.Capture
 import dev.tlong.biodex.domain.Entry
 
-/**
- * The write surface [CaptureRegistrar] needs, named as an interface so the JVM suite can run
- * the whole registration and deletion flow against in-memory maps. `DexRepository` is the one
- * real implementation and applies each plan in a single Room transaction.
- *
- * This is the same split slice 3 used for the catalogue importer (3.4): the invariants are
- * about the user's data, not about Room, so they are tested without it.
- */
+/** Capture writes and grant checks. RoomCaptureStore commits each plan in one transaction. */
 interface CaptureStore {
 
     suspend fun entryOnce(speciesId: String): Entry?
@@ -26,20 +23,22 @@ interface CaptureStore {
     suspend fun applyRegistration(plan: RegistrationPlan)
 
     /**
-     * One transaction, in this order: null a dangling favorite, delete the capture, and drop
+     * One transaction, in this order: clear a matching cover selection, delete the capture, and drop
      * the entry when nothing is left. File deletion and grant release happen outside it.
      */
     suspend fun applyDeletion(plan: CaptureDeletionPlan)
 
-    /** S04. Null clears the favorite, which makes the earliest capture the entry's face. */
-    suspend fun setFavoriteCapture(speciesId: String, captureId: String?)
+    suspend fun setCover(speciesId: String, preferOwnPhoto: Boolean, captureId: String?)
 
-    /** M46. Which picture leads the species' tile and hero: the user's own, or the reference. */
-    suspend fun setPreferOwnPhoto(speciesId: String, preferOwnPhoto: Boolean)
+    suspend fun setShiny(captureId: String, shiny: Boolean)
+    suspend fun setCaptureSex(captureId: String, sex: SightingSex?)
+    suspend fun setCaptureInsectStage(captureId: String, stage: InsectStage?)
+    suspend fun setFraming(captureId: String, framing: PhotoFraming?)
+    suspend fun setCaptureRating(captureId: String, rating: PhotoRating)
 
     suspend fun updateCaptureReference(captureId: String, photoUri: String, thumbPath: String)
 
-    /** D61. Nulls the reference, the thumbnail and any local copy; every other column stays. */
+    /** D61. Nulls the reference, the thumbnail framing and any local copy. */
     suspend fun clearCaptureReference(captureId: String)
 
     /** D67. A re-link's place fill: coordinates, and a label only where the row had none. */

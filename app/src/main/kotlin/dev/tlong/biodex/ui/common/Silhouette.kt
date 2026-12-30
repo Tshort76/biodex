@@ -26,6 +26,7 @@ import dev.tlong.biodex.ui.theme.DexTheme
 object Silhouettes {
 
     private val byClass = mapOf(
+        TaxClass.CACTUS to R.drawable.sil_cactus,
         TaxClass.BIRD to R.drawable.sil_bird,
         TaxClass.MAMMAL to R.drawable.sil_mammal,
         TaxClass.REPTILE to R.drawable.sil_reptile,

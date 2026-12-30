@@ -61,6 +61,7 @@ data class CatalogueSpecies(
     // here beyond the field itself.
     val uses: List<String> = emptyList(),
     val usesNote: String? = null,
+    val sexingHint: String? = null,
     /**
      * D34: the grid cells to shade on this species' map, indexed
      * `row * rangeGridWidth + column` over the region's grid. Empty is a real answer — GBIF

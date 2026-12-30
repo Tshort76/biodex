@@ -1,6 +1,7 @@
 package dev.tlong.biodex.ui.identify
 
 import dev.tlong.biodex.data.net.LookupOutcome
+import dev.tlong.biodex.domain.aliases
 import dev.tlong.biodex.domain.SearchMatch
 import dev.tlong.biodex.domain.SpeciesSummary
 import dev.tlong.biodex.ui.capture.PickedPhoto
@@ -172,6 +173,7 @@ internal fun rankedMatches(species: List<SpeciesSummary>, query: String): List<S
 private fun bestRank(species: SpeciesSummary, query: String): Int? =
     listOfNotNull(
         SearchMatch.rank(species.commonName, query),
+        species.aliases.mapNotNull { SearchMatch.rank(it, query) }.minOrNull(),
         species.scientificName?.let { SearchMatch.rank(it, query) },
     ).minOrNull()
 

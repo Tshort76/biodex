@@ -39,6 +39,34 @@ class AppDatabaseTest {
     @After
     fun close() = db.close()
 
+    @Test
+    fun oldSightingsStartUnmarked() {
+        val sql = db.openHelper.writableDatabase
+        sql.execSQL("CREATE TEMP TABLE captures (id TEXT PRIMARY KEY, ratingHalfStars INTEGER)")
+        sql.execSQL("INSERT INTO captures VALUES ('old', 6)")
+        MIGRATION_16_17.migrate(sql)
+        sql.query("SELECT ratingHalfStars, shiny FROM captures").use {
+            assertTrue(it.moveToFirst())
+            assertEquals(6, it.getInt(0))
+            assertEquals(0, it.getInt(1))
+        }
+    }
+
+    @Test
+    fun migratingExistingPhotosKeepsTheirOriginalFraming() {
+        val sql = db.openHelper.writableDatabase
+        // Shadow the current table on this connection with the old photo columns.
+        sql.execSQL("CREATE TEMP TABLE captures (id TEXT PRIMARY KEY, photoUri TEXT, thumbPath TEXT)")
+        sql.execSQL("INSERT INTO captures VALUES ('old', 'content://original', 'thumbnails/old.jpg')")
+        MIGRATION_15_16.migrate(sql)
+        sql.query("SELECT photoUri, thumbPath, framing FROM captures WHERE id = 'old'").use {
+            assertTrue(it.moveToFirst())
+            assertEquals("content://original", it.getString(0))
+            assertEquals("thumbnails/old.jpg", it.getString(1))
+            assertTrue(it.isNull(2))
+        }
+    }
+
     private fun species(id: String, dexNumber: Int, source: SpeciesSource = SpeciesSource.CURATED) =
         SpeciesEntity(
             id = id,
@@ -95,12 +123,20 @@ class AppDatabaseTest {
         db.captureDao().insert(capture("c2", "heron", createdAt = 200))
         db.entryDao().upsert(EntryEntity("heron", caughtAt = 100))
 
+        db.captureDao().setShiny("c2", true)
+        assertEquals(1, db.entryDao().observeEntryStatuses().first().single().shinyCount)
+        db.captureDao().clearReference("c2")
+        assertEquals(1, db.entryDao().observeEntryStatuses().first().single().shinyCount)
+        db.captureDao().setShiny("c2", false)
+        assertEquals(0, db.entryDao().observeEntryStatuses().first().single().shinyCount)
+        db.captureDao().deleteById("c2")
+        db.captureDao().insert(capture("c2", "heron", createdAt = 200))
         val firstStatus = db.entryDao().observeEntryStatuses().first().single()
         assertEquals(2, firstStatus.captureCount)
         // No favorite set yet: falls back to the earliest capture (S04's "defaults to first").
         assertEquals("thumbnails/c1.jpg", firstStatus.thumbPath)
 
-        db.entryDao().setFavoriteCapture("heron", "c2")
+        db.entryDao().setCover("heron", true, "c2")
         val favoriteStatus = db.entryDao().observeEntryStatuses().first().single()
         assertEquals("thumbnails/c2.jpg", favoriteStatus.thumbPath)
     }

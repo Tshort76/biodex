@@ -1,0 +1,28 @@
+{
+  "species": [
+    {
+      "dexNumber": 1,
+      "commonName": "Argentine Cardón",
+      "scientificName": "Leucostele terscheckii",
+      "ecosystemIds": ["ar-monte"],
+      "habitatText": "Dry valleys and rocky foothills in northwestern Argentina, including Catamarca and Salta.",
+      "description": "A thick, deeply ribbed trunk develops upright side branches. Large white flowers open at night. Also known as Echinopsis terscheckii."
+    },
+    {
+      "dexNumber": 2,
+      "commonName": "Paper Spine Cactus",
+      "scientificName": "Tephrocactus articulatus",
+      "ecosystemIds": ["ar-monte"],
+      "habitatText": "Stony ground in the dry Monte shrublands of western Argentina.",
+      "description": "Rounded joints stack into short irregular chains. Some forms bear long, flattened spines that look like curling strips of paper."
+    },
+    {
+      "dexNumber": 3,
+      "commonName": "Patagonian Cushion Cactus",
+      "scientificName": "Maihuenia patagonica",
+      "ecosystemIds": ["ar-steppe"],
+      "habitatText": "Open ground on the windswept Patagonian steppe.",
+      "description": "Many short stems grow tightly together in a low mound. Small fleshy leaves sit among the pale spines."
+    }
+  ]
+}

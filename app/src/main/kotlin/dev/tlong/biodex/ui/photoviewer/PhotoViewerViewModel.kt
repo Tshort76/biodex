@@ -7,100 +7,69 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.tlong.biodex.AppContainer
 import dev.tlong.biodex.data.photo.CaptureRegistrar
-import dev.tlong.biodex.data.photo.PhotoRef
+import dev.tlong.biodex.data.photo.CaptureStore
 import dev.tlong.biodex.data.repo.DexRepository
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.MutableStateFlow
+import dev.tlong.biodex.domain.Capture
+import dev.tlong.biodex.domain.InsectStage
+import dev.tlong.biodex.domain.PhotoFraming
+import dev.tlong.biodex.domain.PhotoRating
+import dev.tlong.biodex.domain.SightingSex
+import dev.tlong.biodex.domain.SpeciesDetail
+import dev.tlong.biodex.ui.detail.capturesInSightingOrder
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
-class PhotoViewerViewModel(
-    private val repository: DexRepository,
+internal data class SightingPages(val captures: List<Capture>, val detail: SpeciesDetail? = null)
+
+internal class PhotoViewerViewModel(
+    repository: DexRepository,
     private val registrar: CaptureRegistrar,
-    private val captureId: String,
+    private val store: CaptureStore,
+    initialCaptureId: String,
 ) : ViewModel() {
 
-    private val captureFlow = repository.capture(captureId)
-    private val ref = MutableStateFlow<PhotoRef?>(null)
-
-    private val events = Channel<PhotoViewerEvent>(Channel.BUFFERED)
-    val eventFlow = events.receiveAsFlow()
-
-    @Suppress("OPT_IN_USAGE")
-    val uiState: StateFlow<PhotoViewerUiState> = photoViewerUiState(
-        capture = captureFlow,
-        speciesDetail = captureFlow.filterNotNull()
-            .flatMapLatest { repository.speciesDetail(it.speciesId) },
-        entry = captureFlow.filterNotNull().flatMapLatest { repository.entry(it.speciesId) },
-        ref = ref,
-    ).stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = PhotoViewerUiState(),
-    )
-
-    init {
-        resolve()
-    }
-
-    /**
-     * The probe is a content-resolver call, so it runs off the main thread and its result
-     * lands as state rather than being read during composition.
-     */
-    fun resolve() {
-        viewModelScope.launch {
-            val capture = captureFlow.first() ?: return@launch
-            ref.value = withContext(Dispatchers.IO) { registrar.resolve(capture) }
+    val sightings = flow {
+        val speciesId = repository.capture(initialCaptureId).first()?.speciesId
+        if (speciesId == null) {
+            emit(SightingPages(emptyList()))
+            return@flow
         }
+        emitAll(
+            combine(repository.captures(speciesId), repository.speciesDetail(speciesId)) { captures, detail ->
+                SightingPages(capturesInSightingOrder(captures), detail)
+            },
+        )
+    }.stateIn(viewModelScope, SharingStarted.Lazily, null)
+
+    fun setInsectStage(captureId: String, insectStage: InsectStage?) {
+        viewModelScope.launch { store.setCaptureInsectStage(captureId, insectStage) }
     }
 
-    fun toggleFavorite() {
-        viewModelScope.launch {
-            val state = uiState.value
-            val capture = state.capture ?: return@launch
-            // Clearing the favorite is legal: the entry then shows its earliest capture.
-            repository.setFavoriteCapture(
-                capture.speciesId,
-                if (state.isFavorite) null else capture.id,
-            )
-        }
+    fun setShiny(captureId: String, shiny: Boolean) {
+        viewModelScope.launch { store.setShiny(captureId, shiny) }
     }
 
-    /** S07. The caller shows the "this reverts the species to uncaught" warning first. */
-    fun delete() {
-        viewModelScope.launch {
-            val plan = registrar.deleteCapture(captureId)
-            events.send(PhotoViewerEvent.Deleted(revertedToUncaught = plan?.deleteEntry == true))
-        }
+    fun setSex(captureId: String, sex: SightingSex?) {
+        viewModelScope.launch { store.setCaptureSex(captureId, sex) }
     }
 
-    /**
-     * D61. The photograph goes and the sighting stays; the reference is probed again afterwards
-     * so the screen settles on [PhotoRef.None] rather than on the state it opened with.
-     */
-    fun unlinkPhoto() {
-        viewModelScope.launch {
-            registrar.unlinkPhoto(captureId)
-            resolve()
-        }
+    fun setFraming(captureId: String, framing: PhotoFraming?) {
+        viewModelScope.launch { store.setFraming(captureId, framing) }
     }
 
-    fun relink(newUri: String) {
+    fun setRating(captureId: String, halfStars: Int) {
+        val rating = PhotoRating.from(halfStars) ?: return
+        viewModelScope.launch { store.setCaptureRating(captureId, rating) }
+    }
+
+    fun relink(captureId: String, newUri: String, onRelinked: () -> Unit) {
         viewModelScope.launch {
-            if (registrar.relink(captureId, newUri)) {
-                resolve()
-            } else {
-                events.send(PhotoViewerEvent.RelinkFailed)
-            }
+            if (registrar.relink(captureId, newUri)) onRelinked()
         }
     }
 
@@ -110,15 +79,11 @@ class PhotoViewerViewModel(
                 initializer {
                     PhotoViewerViewModel(
                         repository = container.dexRepository,
+                        store = container.captureStore,
                         registrar = container.captureRegistrar,
-                        captureId = captureId,
+                        initialCaptureId = captureId,
                     )
                 }
             }
     }
-}
-
-sealed interface PhotoViewerEvent {
-    data class Deleted(val revertedToUncaught: Boolean) : PhotoViewerEvent
-    data object RelinkFailed : PhotoViewerEvent
 }

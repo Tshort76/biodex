@@ -6,7 +6,6 @@ import dev.tlong.biodex.data.photo.GrantPressure
 import dev.tlong.biodex.data.photo.PERSISTED_GRANT_CAP
 import dev.tlong.biodex.media.CacheSizes
 import dev.tlong.biodex.media.formatBytes
-import dev.tlong.biodex.ui.grid.DexSort
 
 /**
  * The Settings screen's state, and the sentences it says.
@@ -19,9 +18,8 @@ import dev.tlong.biodex.ui.grid.DexSort
  */
 
 data class SettingsUiState(
+    val autoOpenLens: Boolean = true,
     val keepLocalCopy: Boolean = false,
-    /** D47: the order the grid opens in, and the order the Sort dropdown last wrote. */
-    val dexSort: DexSort = DexSort.DEFAULT,
     val cacheSizes: CacheSizes = CacheSizes(0, 0),
     val grantCount: Int = 0,
     val grantPressure: GrantPressure = GrantPressure.FINE,
@@ -120,17 +118,11 @@ fun importSummary(report: ImportReport): String {
     return if (notes.isEmpty()) head else "$head " + notes.joinToString("; ") + "."
 }
 
-/**
- * D49's dialog, said in full. It names the amount, because "clear the caches" means nothing
- * until you know whether that is 2 MB or 200; it names the cost, which is a slow silent refetch
- * rather than a loss; and it repeats what is *not* touched, because that is the fear the button
- * triggers. Pure, so the sentence is under test rather than trusted.
- */
+/** D49. Only disposable downloads count towards the space recovered. */
 fun clearCacheConfirmBody(sizes: CacheSizes): String {
     val total = formatBytes(sizes.imageBytes + sizes.httpBytes)
-    return "This throws away $total of downloaded pictures and lookups. Every picture is " +
-        "fetched again the next time you look at it, which needs a connection and takes a " +
-        "while across the whole dex. Your photos, thumbnails and entries are not touched."
+    return "This clears $total of downloaded pictures and lookups. Future lookups need a " +
+        "connection. Your sketches, photos, thumbnails and entries are not touched."
 }
 
 fun cacheLine(sizes: CacheSizes): String =

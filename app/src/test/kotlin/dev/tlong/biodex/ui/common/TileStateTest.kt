@@ -16,9 +16,6 @@ class TileStateTest {
 
     /** What the catalogue holds, and what the grid asks for instead. */
     private val ORIGINAL = "https://upload.wikimedia.org/wikipedia/commons/a/a1/Oregon-grape.jpg"
-    private val GRID_RENDITION =
-        "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a1/Oregon-grape.jpg/960px-Oregon-grape.jpg"
-
     private fun species(
         caught: Boolean,
         thumbPath: String?,
@@ -88,17 +85,11 @@ class TileStateTest {
 
         assertEquals(
             listOf(
-                TileImage.Reference(GRID_RENDITION),
+                TileImage.Sketch("file:///android_asset/sketches/p048.webp"),
                 TileImage.OwnThumbnail("thumbnails/a.jpg"),
             ),
             sources,
         )
-    }
-
-    @Test
-    fun `the name sits on the picture, and falls back to the surface exactly when the picture does (D46)`() {
-        assertTrue(tileLabelOnPicture(showingSilhouette = false))
-        assertFalse(tileLabelOnPicture(showingSilhouette = true))
     }
 
     @Test
@@ -110,7 +101,7 @@ class TileStateTest {
         assertEquals(
             listOf(
                 TileImage.OwnThumbnail("thumbnails/a.jpg"),
-                TileImage.Reference(GRID_RENDITION),
+                TileImage.Sketch("file:///android_asset/sketches/p048.webp"),
             ),
             sources,
         )
@@ -119,69 +110,31 @@ class TileStateTest {
     @Test
     fun `a preference with no thumbnail to prefer changes nothing`() {
         assertEquals(
-            listOf(TileImage.Reference(GRID_RENDITION)),
+            listOf(TileImage.Sketch("file:///android_asset/sketches/p048.webp")),
             tileImageSources(species(caught = true, thumbPath = null, preferOwnPhoto = true)),
         )
         assertEquals(
-            listOf(TileImage.Reference(GRID_RENDITION)),
+            listOf(TileImage.Sketch("file:///android_asset/sketches/p048.webp")),
             tileImageSources(species(caught = false, thumbPath = "thumbnails/stale.jpg", preferOwnPhoto = true)),
         )
     }
 
     @Test
-    fun `a catch with no reference picture still draws its own thumbnail`() {
-        // A user-added species whose lookup found no image, or a catalogue entry with none:
-        // the thumbnail is the only picture there is, and the cell must not skip to the shape.
-        val sources = tileImageSources(
-            species(caught = true, thumbPath = "thumbnails/a.jpg", imageUrl = null),
-        )
-
-        assertEquals(listOf(TileImage.OwnThumbnail("thumbnails/a.jpg")), sources)
+    fun `user additions use only their photo and never the lookup URL`() {
+        val user = species(true, "thumbnails/a.jpg").copy(source = SpeciesSource.USER, sketchId = null)
+        val own = TileImage.OwnThumbnail("thumbnails/a.jpg")
+        assertEquals(listOf(own), tileImageSources(user))
+        assertEquals(listOf(own), tileImageSources(user.copy(preferOwnPhoto = true)))
+        assertTrue(tileImageSources(user.copy(thumbPath = null)).isEmpty())
+        assertTrue(tileImageSources(user.copy(caughtAt = null)).isEmpty())
     }
 
     @Test
-    fun `a photoless catch has only the reference picture to try`() {
-        assertEquals(
-            listOf(TileImage.Reference(GRID_RENDITION)),
-            tileImageSources(species(caught = true, thumbPath = null)),
-        )
-        assertEquals(emptyList<TileImage>(), tileImageSources(species(caught = true, thumbPath = null, imageUrl = null)))
-    }
-
-    @Test
-    fun `an uncaught species draws its reference picture and nothing else`() {
-        // D41. A thumbnail on an uncaught row would be a stale capture; it is never drawn.
-        assertEquals(
-            listOf(TileImage.Reference(GRID_RENDITION)),
-            tileImageSources(species(caught = false, thumbPath = "thumbnails/stale.jpg")),
-        )
-    }
-
-    @Test
-    fun `the grid asks Commons for a 960px rendition of an original`() {
-        assertEquals(
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/0/06/Brown_pelican_in_flight_%28Bodega_Bay%29.jpg/960px-Brown_pelican_in_flight_%28Bodega_Bay%29.jpg",
-            gridThumbnailUrl("https://upload.wikimedia.org/wikipedia/commons/0/06/Brown_pelican_in_flight_%28Bodega_Bay%29.jpg"),
-        )
-    }
-
-    @Test
-    fun `the grid shrinks a catalogue thumbnail rather than fetching its 3840px width`() {
-        assertEquals(
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f1/GreatBlueHeronInARiver.jpg/960px-GreatBlueHeronInARiver.jpg",
-            gridThumbnailUrl("https://upload.wikimedia.org/wikipedia/commons/thumb/f/f1/GreatBlueHeronInARiver.jpg/3840px-GreatBlueHeronInARiver.jpg"),
-        )
-        assertEquals(
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f1/GreatBlueHeronInARiver.jpg/960px-GreatBlueHeronInARiver.jpg",
-            gridThumbnailUrl("https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f1/GreatBlueHeronInARiver.jpg/3840px-GreatBlueHeronInARiver.jpg"),
-        )
-    }
-
-    @Test
-    fun `a picture that is not on Commons is fetched as it is`() {
-        val en = "https://upload.wikimedia.org/wikipedia/en/f/f8/Taricha_torosa%2C_Napa_County%2C_CA.jpg"
-        assertEquals(en, gridThumbnailUrl(en))
-        assertEquals("https://example.org/mine.jpg", gridThumbnailUrl("https://example.org/mine.jpg"))
+    fun `art is independent of a remote link and uncaught ignores stale thumbnails`() {
+        val sketch = listOf(TileImage.Sketch("file:///android_asset/sketches/p048.webp"))
+        assertEquals(sketch, tileImageSources(species(true, null, imageUrl = null)))
+        assertEquals(sketch, tileImageSources(species(false, "thumbnails/stale.jpg")))
+        assertTrue(tileImageSources(species(false, null).copy(sketchId = "../invalid")).isEmpty())
     }
 
     @Test
@@ -204,7 +157,7 @@ class TileStateTest {
         // cached — which is the exact confusion the colour exists to prevent. So the tile
         // state is computed from the catch alone, and there is deliberately no parameter here
         // for whether the image loaded.
-        val noImageAtAll = species(caught = true, thumbPath = null, imageUrl = null)
+        val noImageAtAll = species(caught = true, thumbPath = null, imageUrl = null).copy(source = SpeciesSource.USER, sketchId = null)
 
         val state = tileStateFor(noImageAtAll)
 

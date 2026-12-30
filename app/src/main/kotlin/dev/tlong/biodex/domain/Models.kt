@@ -7,7 +7,7 @@ package dev.tlong.biodex.domain
  */
 
 /**
- * The two kingdoms BioDex counts separately (DESIGN.md D12, D27). Never null on a species
+ * The collection groups BioDex counts separately (DESIGN.md D12, D27). Never null on a species
  * row: a details-pending user-added species is an animal until a backfill says otherwise.
  *
  * `plant` was a member from v4 to v20 and is gone (D59): the importer never writes it, the
@@ -18,6 +18,7 @@ package dev.tlong.biodex.domain
 enum class Kingdom(val wireName: String) {
     ANIMAL("animal"),
     FUNGUS("fungus"),
+    CACTI("cacti"), // Separate from legacy plant archives (D59).
     ;
 
     companion object {
@@ -39,6 +40,7 @@ enum class Kingdom(val wireName: String) {
  * user-added sparrow would be offered "mushroom".
  */
 enum class TaxClass(val wireName: String, val kingdom: Kingdom) {
+    CACTUS("cactus", Kingdom.CACTI),
     BIRD("bird", Kingdom.ANIMAL),
     MAMMAL("mammal", Kingdom.ANIMAL),
     REPTILE("reptile", Kingdom.ANIMAL),
@@ -64,6 +66,7 @@ enum class TaxClass(val wireName: String, val kingdom: Kingdom) {
         fun defaultFor(kingdom: Kingdom): TaxClass = when (kingdom) {
             Kingdom.ANIMAL -> OTHER_INVERTEBRATE
             Kingdom.FUNGUS -> OTHER_FUNGUS
+            Kingdom.CACTI -> CACTUS
         }
 
         fun of(kingdom: Kingdom): List<TaxClass> = entries.filter { it.kingdom == kingdom }
@@ -118,6 +121,7 @@ const val USER_DEX_NUMBER_BASE = 9000
 
 /** Fungi sit above the animals and below the user block, leaving each room to grow. */
 const val FUNGUS_DEX_NUMBER_BASE = 4000
+const val CACTUS_DEX_NUMBER_BASE = 6000
 
 /**
  * The stored number for a curated species the catalogue asset numbers per kingdom (1..n).
@@ -125,6 +129,7 @@ const val FUNGUS_DEX_NUMBER_BASE = 4000
  * caller.
  */
 fun storedDexNumber(kingdom: Kingdom, dexNumber: Int): Int = when (kingdom) {
+    Kingdom.CACTI -> CACTUS_DEX_NUMBER_BASE + dexNumber
     Kingdom.ANIMAL -> dexNumber
     Kingdom.FUNGUS -> FUNGUS_DEX_NUMBER_BASE + dexNumber
 }
@@ -139,6 +144,7 @@ fun displayDexNumber(dexNumber: Int, source: SpeciesSource, kingdom: Kingdom): S
             "U" + (dexNumber - USER_DEX_NUMBER_BASE).toString().padStart(2, '0')
 
         SpeciesSource.CURATED -> when (kingdom) {
+            Kingdom.CACTI -> "C" + (dexNumber - CACTUS_DEX_NUMBER_BASE).toString().padStart(3, '0')
             Kingdom.ANIMAL -> "#" + dexNumber.toString().padStart(3, '0')
             Kingdom.FUNGUS ->
                 "F" + (dexNumber - FUNGUS_DEX_NUMBER_BASE).toString().padStart(3, '0')
@@ -184,26 +190,23 @@ data class Ecosystem(
     val sortOrder: Int,
 )
 
-/** One capture: a single registration event (DESIGN.md §2). */
-data class Capture(
-    val id: String,
-    val speciesId: String,
-    /**
-     * Null for a capture registered without a photograph: no gallery reference and no
-     * persistable grant. The column was relaxed for the v6–v20 plant catch (M41, struck by
-     * D59), and the photoless state is general now.
-     */
-    val photoUri: String?,
-    /** Null exactly when [photoUri] is: the tile shows the species' reference image instead. */
-    val thumbPath: String?,
-    val localCopyPath: String? = null,
-    val takenAt: Long,
-    val lat: Double? = null,
-    val lng: Double? = null,
-    val locationLabel: String? = null,
-    val note: String? = null,
-    val createdAt: Long,
-)
+enum class SightingSex {
+    MALE, FEMALE, PAIR;
+
+    companion object {
+        val progressOptions = listOf(MALE, FEMALE)
+
+        fun fromStoredName(name: String?): SightingSex? = entries.firstOrNull { it.name == name }
+    }
+}
+
+enum class InsectStage(val label: String) {
+    LARVA("Larva"), ADULT("Adult");
+
+    companion object {
+        fun fromStoredName(name: String?): InsectStage? = entries.firstOrNull { it.name == name }
+    }
+}
 
 /** The user's relationship to a species; exists once the species has a capture. */
 data class Entry(
@@ -234,13 +237,9 @@ data class SpeciesSummary(
     val silhouetteRes: String,
     val ecosystemIds: List<String>,
     val caughtAt: Long?,
-    /** Relative path under `filesDir` of the favorite (else first) capture's thumbnail. */
+    /** Relative path under `filesDir` of the chosen (else highest-rated) capture's thumbnail. */
     val thumbPath: String?,
-    /**
-     * The species' own reference picture from Wikimedia Commons. Every caught grid tile draws
-     * it (D39), with the user's own thumbnail as the fallback when it has not cached; an
-     * uncaught tile ignores it and keeps the silhouette.
-     */
+    /** Optional external photo link. Covers use local illustrations or photos. */
     val imageUrl: String? = null,
     val captureCount: Int,
     /**
@@ -254,7 +253,18 @@ data class SpeciesSummary(
      * every other, and the summary list is the only place that already holds them all.
      */
     val lineage: Lineage = Lineage.Unknown,
+    val sexingHint: String? = null,
+    val customDimorphism: Boolean = false,
+    val recordedSexes: Set<SightingSex> = emptySet(),
+    val recordedInsectStages: Set<InsectStage> = emptySet(),
+    val bestRatingHalfStars: Int? = null,
+    val coverFraming: PhotoFraming? = null,
+    val coverCaptureId: String? = null,
+    val shinyCount: Int = 0,
+    val sketchId: String? = id.takeIf { source == SpeciesSource.CURATED },
 ) {
+    val tracksSex: Boolean get() = customDimorphism || sexingHint != null
+
     val caught: Boolean get() = caughtAt != null
     val displayNumber: String get() = displayDexNumber(dexNumber, source, kingdom)
 }
@@ -363,6 +373,10 @@ data class Meter(
     val total: Int,
     val userAdded: Int = 0,
 ) {
+    operator fun plus(other: Meter) = Meter(
+        caught + other.caught, total + other.total, userAdded + other.userAdded,
+    )
+
     val fraction: Float get() = if (total == 0) 0f else caught.toFloat() / total.toFloat()
 }
 
@@ -371,14 +385,15 @@ data class EcosystemProgress(
     val ecosystem: Ecosystem,
     val animals: Meter,
     val fungi: Meter = Meter(0, 0, 0),
-)
+    val cacti: Meter = Meter(0, 0, 0),
+) {
+    val nonAnimals: Meter get() = fungi + cacti
+}
 
 /**
  * Derived, never stored (DESIGN.md §2 "Dex"). Shared by the grid header and Stats (6.3).
  *
- * Each kingdom has its own meter and they never mix (D13): 47/224 animals and 0/30 fungi
- * are separate life lists that happen to share a region, and a single blended fraction
- * would hide which of them the user is actually working on.
+ * D134 combines the non-animal groups for display while retaining the source counts.
  */
 data class DexProgress(
     val regionId: String,
@@ -388,16 +403,17 @@ data class DexProgress(
     val perClass: List<Pair<TaxClass, Meter>>,
     val perEcosystem: List<EcosystemProgress>,
     val fungi: Meter = Meter(0, 0, 0),
+    val cacti: Meter = Meter(0, 0, 0),
 ) {
     /** Every kingdom together — what "is there anything to show yet" asks. */
-    val totalSpecies: Int get() = animals.total + fungi.total
-    val caughtCount: Int get() = animals.caught + fungi.caught
-    val userAddedCount: Int get() = animals.userAdded + fungi.userAdded
+    val totalSpecies: Int get() = animals.total + fungi.total + cacti.total
+    val caughtCount: Int get() = animals.caught + fungi.caught + cacti.caught
+    val userAddedCount: Int get() = animals.userAdded + fungi.userAdded + cacti.userAdded
 
-    fun meterFor(kingdom: Kingdom): Meter = when (kingdom) {
-        Kingdom.ANIMAL -> animals
-        Kingdom.FUNGUS -> fungi
-    }
+    val nonAnimals: Meter get() = fungi + cacti
+
+    fun meterFor(kingdom: Kingdom): Meter =
+        if (kingdom == Kingdom.ANIMAL) animals else nonAnimals
 
     companion object {
         val Empty = DexProgress("", "", Meter(0, 0, 0), emptyList(), emptyList())

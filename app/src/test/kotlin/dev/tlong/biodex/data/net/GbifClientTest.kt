@@ -21,6 +21,19 @@ class GbifClientTest {
     // -----------------------------------------------------------------------
 
     @Test
+    fun `cactus family is accepted within Plantae`() {
+        val body = """{
+            "matchType":"EXACT", "confidence":100, "rank":"SPECIES",
+            "usageKey":42, "speciesKey":42, "species":"Opuntia ficus-indica",
+            "canonicalName":"Opuntia ficus-indica", "kingdom":"Plantae", "family":"Cactaceae"
+        }"""
+        val cactus = parseGbifMatch(body)!!.best
+        assertEquals(Kingdom.CACTI, cactus.kingdom)
+        assertEquals(TaxClass.CACTUS, cactus.taxClass)
+        assertTrue(vernacularSearchUrl("prickly pear").contains("highertaxonKey=2519&"))
+    }
+
+    @Test
     fun `a chordate with no class is a fish`() {
         // Real payload: Chinook Salmon has order Salmoniformes, phylum Chordata, and no class.
         val match = parseGbifMatch(Fixtures.read("gbif_match_chinook_salmon.json"))!!

@@ -6,6 +6,171 @@ Requirement and decision ids (`M##`, `D##`) point into `DESIGN.md`, where the re
 
 ---
 
+## Unreleased
+- Choose **Pair** to record a male and female together in one sighting and light both badges. (D108)
+- Swipe through all linked photos by capture date from a species cover. Open the original in Google Photos from the species menu (TL-56, D133).
+- Filter by Animals or Non-animals and track both collections in Stats and unlocks. Six native cacti join the field guide with offline illustrations and maps. You can also add cacti by hand or through GBIF (TL-43, D132, D134).
+- Move ⋯ to the species name row beside the first sighting date. The menu shows the current cover, expandable Display choices, links and species actions.
+- Find the Eighty-eight butterfly by alternate names and merge a duplicate custom card into a chosen catalogue species.
+- Enable sexual dimorphism on an animal’s detail page to track both sexes on its card.
+- Show male and female together on all 12 illustrated species with catalogue sex guides.
+- Pinch or double-tap an expanded cover, reference photo or sighting to zoom. Pan while magnified.
+- Keep grid rows aligned while scrolling in either direction.
+- Save one offline viewing image up to 1,280 px for new photos. Zoom, frame and rate saved images even after removing the gallery original.
+
+## v28.42 — 2026-12-16
+
+- The Dex grid follows each cover’s proportions, with tighter gaps and names and ratings on the image. Landscape shows six columns. (D131)
+
+## v28.41 — 2026-12-15
+
+- Open any saved animal sighting to mark it **Male** or **Female**, including species with no catalogue sexing hint. The label appears in sighting history. (D108)
+
+## v28.40 — 2026-12-13
+
+- Sketch covers switch once to Highest-rated photo for linked photos rated two stars or higher, including species with an old favorite saved behind Sketch. First sightings now use the same threshold (D128).
+
+## v28.39 — 2026-12-13
+
+- The teal region picker keeps the globe and chevron in place when you switch regions (D130).
+
+## v28.38 — 2026-12-13
+
+- Tap the region title on Home to switch regions. Settings has info buttons for longer explanations. Species detail shows counts as **Sightings (2)** (D130).
+
+## v28.37 — 2026-12-13
+
+- Open any sighting and swipe through the species' history, including sightings without photos (D129).
+- The Shiny toggle and Dex filter show an outlined sparkle when off and a filled gold sparkle when on (D125).
+
+## v28.36 — 2026-12-13
+
+- On upgrade, species using Sketch switch to Highest-rated photo if a linked photo scores above two stars. Pinned covers stay in place. New species use the saved first-sighting rating to choose their default cover (D128).
+
+## v28.35 — 2026-12-13
+
+- Photos shared to BioDex now open in Google Lens by default. Copy a species name and press Back to check it in BioDex. Turn off **Automatically open Google Lens** in Settings to identify shared photos manually. Both + buttons work as before (D127).
+
+## v28.34 — 2026-12-13
+
+- The Dex fits each photo or saved frame above the name and rating. Tall photographs keep their lower edge in view.
+
+## v28.33 — 2026-12-13
+
+- Tap **Shiny** on any sighting to mark a memorable encounter. A gold sparkle identifies it in history and the Dex. Filter by Shiny or see species and sighting totals in Stats.
+- Excellent photos can earn a three-star suggestion more easily. Saved ratings stay the same.
+
+## v28.32 — 2026-12-12
+
+- Open Stats from the bar chart beside +. Removed the bottom tabs from both screens. Back returns to the same grid and filters.
+
+## v28.31 — 2026-12-12
+
+- Matched the + and settings icons to the filter and sort controls. Both have larger tap targets and screen reader labels.
+
+## v28.30 — 2026-12-12
+
+- Moved Filters and Sort beside search. Only active filters appear below it. Kingdom counts stay in Stats.
+- Replaced rating filters with **Sort by → Rating**. Species with the highest-rated photos come first and unrated species come last.
+
+## v28.29 — 2026-12-12
+
+- Moved missing sketches from the Dex filter row to the bottom of Stats. Tap the count to see the species names and IDs.
+
+## v28.28 — 2026-12-12
+
+- Choose a sketch, the highest-rated photo or a specific sighting from **⋯** on the cover. Existing favorites carry over as cover selections. The photo viewer no longer has a favorite button.
+
+## v28.27 — 2026-12-12
+
+- Dark mode dims sketches and their paper backgrounds while keeping photos and controls at full brightness.
+
+## v28.26 — 2026-12-12
+
+- Tap **⋯** to choose **Sketch** or **Favorite sighting** directly. A check marks the current cover. Missing options are grayed out. Tap the image to enlarge it.
+
+## v28.25 — 2026-12-12
+
+- Removed the species footer notices. Photo credits appear in the on-demand reference viewer. Tap the translucent ⋯ control on a cover to change it.
+
+## v28.24 — 2026-12-12
+
+- Tap **+** beside **Sightings** to add the first or next photo. Removed the pinned Capture! button.
+
+## v28.23 — 2026-12-12
+
+- Species detail now has one sighting list with thumbnails, ratings and places. The date tag shows the first sighting. Tap the large cover to switch between your photo and the sketch.
+- Reference links share a row. Range and habitat start collapsed for caught species. Capture stays visible while scrolling.
+
+## v28.22 — 2026-12-12
+
+- New species use your photo until artwork is available. **Missing sketches** lets you copy the list for a future illustration batch.
+- The rating box suggests a frame. Adjust it at capture or later with **Adjust framing**. **View original** shows the full picture. Backups keep the framing and original files.
+
+## v28.21 — 2026-12-12
+
+- Added 639 offline illustrations across Pacific USA and Argentina, with shared species stored once. Uncaught sketches gain color at first capture (D117).
+- Choose **Sketch** or **My photo** on a species page to set the grid and detail cover. This leaves the favorite photo intact. For species added in the app, **Photo sketch** applies a local ink wash to the selected photo.
+- Open **Reference photo** for identification. Existing reference downloads can be cleared in Settings without removing sketches.
+
+## v28.20 — 2026-12-11
+
+- Photo suggestions discount noise and busy borders. Each star level has a description. Personalization learns from confirmed ratings locally and can be reset or disabled in Settings (D112, D116).
+- A new best photo earns a note. Personal thumbnails follow the best rating unless a favorite is pinned. Existing favorites stay pinned (D115).
+- Filter caught species by best rating. Photography in Stats shows the regional distribution, three-star species and improved species (D115).
+
+## v28.19 — 2026-12-11
+
+- Saving a sighting reveals and highlights its tile, clearing filters that hide it. Search and filter changes start at the first match. Clear filters restores the grid from empty results (D77, D91).
+- Delete and Unlink return to the species with five seconds to undo while browsing (D114).
+- Edit saved stars without selecting the subject again (D112).
+
+## v28.18 — 2026-12-11
+
+- Photo processing runs off the UI thread. Browsing shares collection queries across neighboring pages.
+- Unlinked photos keep their sighting ratings and leave the best-photo calculation (D112).
+- Backup restoration checks sex and stage tags against the destination species, just like a new sighting.
+
+## v28.17 — 2026-12-11
+
+- Species pages follow your finger and preload both neighbors in grid order (D109).
+- Settings → Usage exports local counts and timings. Turning collection off clears the report (D113).
+- Saving a sighting triggers confirmation haptics. Delete and Unlink offer five seconds to undo (D114).
+
+## v28.16 — 2026-12-11
+
+- **Added** — box the subject and rate each new photo sighting from ½ to 3 stars. Tap either half of a star to adjust the suggestion. Rate or edit existing sightings in the photo viewer. Species cards show the best rating, and sighting history shows individual ratings. (D112)
+
+## v28.15 — 2026-12-10
+
+- **Added** — record **Larva** and **Adult** stages for insect sightings. Both choices are optional and editable in the photo viewer. The grid uses caterpillar and butterfly outlines to track the two stages. (D111)
+
+## v28.14 — 2026-12-09
+
+- **Changed** — Back controls share a compact chevron. Species detail drops the Dex label, and Settings centers its title. (D110)
+- **Removed** — the duplicate Sort control from Settings. The grid's Sort dropdown still saves your order. (D47, D110)
+
+## v28.13 — 2026-12-07
+
+- **Added** — open a species from the grid and swipe left or right to browse the next or previous species in the current grid order. (M48, D109)
+
+## v28.12 — 2026-11-30
+
+- **Added** — selected animals show muted ♂ and ♀ marks that brighten as you record each sex. Choose a sex when adding a sighting or edit it later. Species pages show both statuses and a field mark to help tell them apart. (M47, D108)
+
+## v28.11 — 2026-11-27
+
+- **Added** — sort the grid by **First sighting** to see the newest first sightings at the top, followed by uncaught species. The grid and Settings share the saved choice. (`M01`, `D107`)
+
+## v28.10 — 2026-11-09
+
+- **Changed** — the catch-status button always reads **uncaught**. Inactive letters are dim and struck through; active letters are green. (`D105`)
+- **Fixed** — main-page search now requires the typed text in a common or scientific name. Searching **heron** no longer includes near spelling matches such as Northern Flicker or Panther Cap. (`M14`, `D106`)
+
+## v28.9 — 2026-11-09
+
+- **Changed** — the grid keeps search on its own line, with a single row below: one button cycles **All → Caught → Uncaught → All**, followed by Class and Sort. Ecosystem and Uses filters are removed. (`M14`, `M23`, `D105`)
+
 ## v28.8 — 2026-10-30
 
 - **Changed** — a species with no Wikipedia page now links to **Google ↗**, a search on its common and scientific names. (`D104`)

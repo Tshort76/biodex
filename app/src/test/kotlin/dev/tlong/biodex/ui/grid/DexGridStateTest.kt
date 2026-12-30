@@ -1,7 +1,7 @@
 package dev.tlong.biodex.ui.grid
 
+import dev.tlong.biodex.data.catalogue.RealCatalogueAsset
 import dev.tlong.biodex.domain.DexProgress
-import dev.tlong.biodex.domain.Ecosystem
 import dev.tlong.biodex.domain.Meter
 import dev.tlong.biodex.domain.SpeciesSource
 import dev.tlong.biodex.domain.SpeciesSummary
@@ -49,6 +49,24 @@ class DexGridStateTest {
         captureCount = if (caught) 1 else 0,
     )
 
+    @Test fun collectionNarrowsClassesAndKeepsCompatibleSelections() {
+        val bird = species(1, "Owl", TaxClass.BIRD, emptyList())
+        val cactus = species(2, "Cholla", TaxClass.CACTUS, emptyList(), caught = true)
+        val mushroom = species(3, "Morel", TaxClass.MUSHROOM, emptyList())
+        val rows = listOf(bird, cactus, mushroom)
+        val animals = DexGridFilters(collection = CollectionFilter.ANIMALS)
+        val others = animals.copy(taxClass = TaxClass.BIRD).withCollection(CollectionFilter.NON_ANIMALS)
+        assertEquals(listOf(bird), filterSpecies(rows, "", animals))
+        assertEquals(listOf(cactus, mushroom), filterSpecies(rows, "", others))
+        assertEquals(listOf(cactus), filterSpecies(rows, "", others.copy(caught = CaughtFilter.CAUGHT)))
+        assertTrue(classChips(others).all { it.kingdom != bird.kingdom })
+        assertFalse(others.isEmpty)
+        assertEquals(others, others.afterCapture(TaxClass.CACTUS))
+        assertTrue(others.afterCapture(TaxClass.BIRD).isEmpty)
+        val onlyCacti = others.copy(taxClass = TaxClass.CACTUS).withCollection(CollectionFilter.ALL)
+        assertEquals(listOf(cactus), filterSpecies(rows, "", onlyCacti))
+    }
+
     private val named = listOf(
         species(3, "Great Blue Heron", TaxClass.BIRD, listOf("riparian-wetland")),
         species(
@@ -88,13 +106,6 @@ class DexGridStateTest {
         source = SpeciesSource.USER,
     )
 
-    private val ecosystems = listOf(
-        Ecosystem("coastal-rainforest", "pacific", "Coastal Rainforest", 1),
-        Ecosystem("oak-chaparral", "pacific", "Oak Woodland & Chaparral", 3),
-        Ecosystem("riparian-wetland", "pacific", "Riparian & Wetland", 4),
-        Ecosystem("alpine", "pacific", "Sierra/Cascade Alpine", 6),
-    )
-
     private val progress = DexProgress(
         regionId = "pacific",
         regionName = "Pacific USA",
@@ -113,7 +124,6 @@ class DexGridStateTest {
     private fun state(): DexGridUiState = runBlocking {
         dexGridUiState(
             species = speciesFlow,
-            ecosystems = MutableStateFlow(ecosystems),
             progress = MutableStateFlow(progress),
             query = query,
             filters = filters,
@@ -124,6 +134,35 @@ class DexGridStateTest {
     private fun names(): List<String> = state().species.map { it.commonName }
 
     // ---- D69: what the header's ＋ does with the search ----------------------------------
+
+    @Test
+    fun shinyFilterUsesSightingsRegardlessOfRating() {
+        val owl = species(1, "Owl", TaxClass.BIRD, emptyList(), caught = true)
+        val shiny = owl.copy(shinyCount = 2)
+        val filters = DexGridFilters(shinyOnly = true)
+        assertFalse(filters.isEmpty)
+        assertFalse(matchesFilters(owl.copy(bestRatingHalfStars = 6), filters))
+        assertTrue(matchesFilters(shiny, filters))
+        assertFalse(matchesFilters(shiny, filters.copy(taxClass = TaxClass.FISH)))
+        assertTrue(filters.afterCapture(TaxClass.BIRD).isEmpty)
+        assertEquals(filters, filters.afterCapture(TaxClass.BIRD, hasShiny = true))
+    }
+
+    @Test
+    fun ratingSortUsesBestPhotoThenNameAndKeepsUnratedSpeciesLast() {
+        val owl = species(1, "Owl", TaxClass.BIRD, emptyList(), caught = true)
+        val rows = listOf(
+            owl, owl.copy(commonName = "Jay", bestRatingHalfStars = 3),
+            owl.copy(commonName = "Wren", bestRatingHalfStars = 6),
+            owl.copy(commonName = "crow", bestRatingHalfStars = 6),
+            species(4, "Dove", TaxClass.BIRD, emptyList()),
+        )
+        fun names(filters: DexGridFilters) =
+            filterSpecies(rows, "", filters, DexSort.RATING).map { it.commonName }
+        assertEquals(listOf("crow", "Wren", "Jay", "Dove", "Owl"), names(DexGridFilters()))
+        assertEquals(listOf("Dove"), names(DexGridFilters(CaughtFilter.UNCAUGHT)))
+        assertTrue(names(DexGridFilters(taxClass = TaxClass.FISH)).isEmpty())
+    }
 
     @Test
     fun `an empty search leaves ＋ to open Register`() {
@@ -153,11 +192,9 @@ class DexGridStateTest {
     }
 
     @Test
-    fun `a near miss the forgiving search shows does not hide the add`() {
-        // Within two edits of "Western Tanager", so the grid shows the tanager — but the dex
-        // does not hold a "Western Tanagerr", and the forgiving match must not decide that.
+    fun `a misspelled name is addable and does not show a near match`() {
         query.value = "Western Tanagre"
-        assertTrue("the grid still shows the near miss", names().contains("Western Tanager"))
+        assertTrue(names().isEmpty())
         assertEquals("Western Tanagre", state().addableName)
     }
 
@@ -178,6 +215,26 @@ class DexGridStateTest {
     // ---- search --------------------------------------------------------------------
 
     @Test
+    fun `heron search returns only herons in each shipped catalogue`() {
+        val expected = mapOf(
+            "pacific" to setOf("Great Blue Heron", "Green Heron", "Black-crowned Night Heron"),
+            "argentina" to setOf("Cocoi Heron", "Black-crowned Night Heron", "Whistling Heron"),
+        )
+        expected.forEach { (region, herons) ->
+            val species = RealCatalogueAsset.documentFor("catalogue/$region.json").species.map {
+                species(
+                    it.dexNumber, it.commonName, TaxClass.fromWireName(it.taxClass), it.ecosystemIds,
+                    scientific = it.scientificName,
+                )
+            }
+            assertEquals(
+                region, herons,
+                filterSpecies(species, "heron", DexGridFilters()).map { it.commonName }.toSet(),
+            )
+        }
+    }
+
+    @Test
     fun `search narrows to name matches and is case-insensitive`() {
         query.value = "western"
         assertEquals(
@@ -195,13 +252,24 @@ class DexGridStateTest {
     }
 
     @Test
-    fun `search forgives a mistyped letter and ignores hyphens (D54)`() {
+    fun `search ignores hyphens but requires the typed letters in a name`() {
         query.value = "westrn"
-        assertEquals(3, names().size)
+        assertTrue(names().isEmpty())
         query.value = "screechowl"
         assertEquals(listOf("Western Screech-Owl"), names())
         query.value = "kenicottii"
+        assertTrue(names().isEmpty())
+        query.value = "kennicottii"
         assertEquals(listOf("Western Screech-Owl"), names())
+    }
+
+    @Test
+    fun `search folds accents and punctuation without matching a shorter name in the query`() {
+        speciesFlow.value = listOf(species(1, "Garcéta Azul", TaxClass.BIRD, emptyList()))
+        query.value = "GARCETA-AZUL"
+        assertEquals(listOf("Garcéta Azul"), names())
+        query.value = "Garceta Azul bird"
+        assertTrue(names().isEmpty())
     }
 
     @Test
@@ -215,13 +283,8 @@ class DexGridStateTest {
     // ---- filters -------------------------------------------------------------------
 
     @Test
-    fun `class and ecosystem chips compose rather than override`() {
-        filters.value = DexGridFilters(
-            taxClass = TaxClass.BIRD,
-            ecosystemId = "oak-chaparral",
-        )
-        // Only the owl is both a bird and tagged oak-chaparral; the lizard shares the
-        // ecosystem and the heron and tanager share the class, and all three are excluded.
+    fun `class and catch status compose`() {
+        filters.value = DexGridFilters(taxClass = TaxClass.BIRD, caught = CaughtFilter.CAUGHT)
         assertEquals(listOf("Western Screech-Owl"), names())
     }
 
@@ -231,7 +294,7 @@ class DexGridStateTest {
         filters.value = DexGridFilters(taxClass = TaxClass.REPTILE)
         assertEquals(listOf("Western Fence Lizard"), names())
 
-        filters.value = DexGridFilters(taxClass = TaxClass.REPTILE, ecosystemId = "alpine")
+        filters.value = DexGridFilters(taxClass = TaxClass.REPTILE, caught = CaughtFilter.CAUGHT)
         assertTrue(names().isEmpty())
     }
 
@@ -252,8 +315,7 @@ class DexGridStateTest {
     fun `clearing every filter restores the whole catalogue`() {
         filters.value = DexGridFilters(
             caught = CaughtFilter.CAUGHT,
-            taxClass = TaxClass.BIRD,
-            ecosystemId = "alpine",
+            taxClass = TaxClass.REPTILE,
         )
         assertTrue(state().species.isEmpty())
         filters.value = DexGridFilters()
@@ -298,6 +360,22 @@ class DexGridStateTest {
     }
 
     @Test
+    fun `first sighting order starts with the newest first catch and puts uncaught species last`() {
+        speciesFlow.value = listOf(
+            species(1, "Uncaught Bird", TaxClass.BIRD, emptyList()),
+            species(9, "Same Day Bird", TaxClass.BIRD, emptyList()).copy(caughtAt = 300, captureCount = 1),
+            species(2, "Often Seen Bird", TaxClass.BIRD, emptyList()).copy(caughtAt = 100, captureCount = 5),
+            species(5, "New Bird", TaxClass.BIRD, emptyList()).copy(caughtAt = 300, captureCount = 1),
+        )
+        sort.value = DexSort.FIRST_SIGHTING
+
+        assertEquals(listOf(5, 9, 2, 1), state().species.map { it.dexNumber })
+
+        filters.value = DexGridFilters(caught = CaughtFilter.CAUGHT)
+        assertEquals(listOf(5, 9, 2), state().species.map { it.dexNumber })
+    }
+
+    @Test
     fun `the saved order is read back, and anything unrecognised opens in the default (D47)`() {
         for (sort in DexSort.entries) {
             assertEquals(sort, dexSortFromWireName(sort.wireName))
@@ -315,7 +393,6 @@ class DexGridStateTest {
         val opened = runBlocking {
             dexGridUiState(
                 species = speciesFlow,
-                ecosystems = MutableStateFlow(ecosystems),
                 progress = MutableStateFlow(progress),
                 query = query,
                 filters = filters,
@@ -338,35 +415,18 @@ class DexGridStateTest {
     }
 
     @Test
-    fun `header reads the region and the curated fraction, excluding user-added species`() {
+    fun `header reads the region`() {
         val s = state()
         // The name comes from the `regions` table now, not from title-casing the id (11.1).
         assertEquals("Pacific USA", s.regionLabel)
-        assertEquals(Meter(caught = 1, total = 120, userAdded = 1), s.animals)
-        // No fungi in this fixture, so the header shows one pill, not two.
-        assertEquals(Meter(0, 0, 0), s.fungi)
-        assertFalse(s.showFungiPill)
         assertFalse(s.loading)
     }
 
     @Test
-    fun `the use chips follow the tagged species, not a kingdom (D48, D59)`() {
-        // The regression this pins: the row was gated on the plant meter, so removing the
-        // plants would have hidden the animal Food source filter on the day they left.
-        assertFalse(state().showUseChips)
-        speciesFlow.value = catalogue + userAdded + species(
-            121,
-            "Roosevelt Elk",
-            TaxClass.MAMMAL,
-            listOf("coastal-rainforest"),
-        ).copy(uses = setOf(dev.tlong.biodex.domain.SpeciesUse.EDIBLE))
-        assertTrue(state().showUseChips)
-        // And the chip reads the whole region, not the filtered page: narrowing to a class
-        // with no tagged species must not make the Food source filter vanish mid-browse.
-        filters.value = DexGridFilters(taxClass = TaxClass.BIRD)
-        assertTrue(state().showUseChips)
-        filters.value = DexGridFilters(use = dev.tlong.biodex.domain.SpeciesUse.EDIBLE)
-        assertEquals(listOf("Roosevelt Elk"), names())
+    fun `class picker offers only available classes and a selected class from the prior region`() {
+        val selected = DexGridFilters(taxClass = TaxClass.REPTILE)
+        assertEquals(setOf(TaxClass.REPTILE, TaxClass.BIRD), classChips(selected, setOf(TaxClass.BIRD)).toSet())
+        assertEquals(listOf(TaxClass.BIRD), classChips(DexGridFilters(), setOf(TaxClass.BIRD)))
     }
 
     @Test
@@ -376,7 +436,6 @@ class DexGridStateTest {
             runBlocking {
                 dexGridUiState(
                     species = speciesFlow,
-                    ecosystems = MutableStateFlow(emptyList()),
                     progress = MutableStateFlow(DexProgress.Empty),
                     query = query,
                     filters = filters,

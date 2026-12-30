@@ -21,6 +21,7 @@ class StatsViewModel(repository: DexRepository) : ViewModel() {
     val uiState: StateFlow<StatsUiState> = statsUiState(
         progress = repository.dexProgress(),
         species = repository.speciesSummaries(),
+        photos = repository.ratedPhotos(),
     ).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),

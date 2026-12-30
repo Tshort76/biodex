@@ -10,33 +10,40 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import dev.tlong.biodex.ui.photoviewer.PendingRemovals
+import dev.tlong.biodex.ui.photoviewer.RemovalNotice
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import dev.tlong.biodex.appContainer
+import dev.tlong.biodex.data.usage.Action
 import dev.tlong.biodex.ui.addspecies.ConfirmSpeciesRoute
 import dev.tlong.biodex.ui.addspecies.DraftPhoto
 import dev.tlong.biodex.ui.capture.PickedPhoto
+import dev.tlong.biodex.ui.common.captureNote
+import dev.tlong.biodex.ui.capture.rememberCaptureFeedback
 import dev.tlong.biodex.ui.capture.rememberGalleryPicker
-import dev.tlong.biodex.ui.identify.IdentifyRoute
 import dev.tlong.biodex.ui.detail.EntryDetailRoute
+import dev.tlong.biodex.ui.detail.SpeciesPager
 import dev.tlong.biodex.ui.grid.DexGridRoute
+import dev.tlong.biodex.ui.identify.IdentifyRoute
 import dev.tlong.biodex.ui.nearest.NearestRoute
 import dev.tlong.biodex.ui.photoviewer.PhotoViewerRoute
 import dev.tlong.biodex.ui.settings.LicensesRoute
 import dev.tlong.biodex.ui.settings.SettingsRoute
 import dev.tlong.biodex.ui.stats.StatsRoute
 import dev.tlong.biodex.ui.theme.DexTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
 // ---------------------------------------------------------------------------
@@ -48,6 +55,7 @@ import kotlinx.serialization.Serializable
 /** D77: the grid's saved-state keys for a return from a capture. */
 private const val SCROLL_TO_KEY = "scrollToSpeciesId"
 private const val NOTE_KEY = "arrivalNote"
+private const val DETAIL_ORDER_KEY = "detailSpeciesOrder"
 
 @Serializable
 data object DexGrid
@@ -64,6 +72,7 @@ data class EntryDetail(
     val homeAfterReveal: Boolean = false,
     /** D76: open the photo picker on arrival, as "Yes — register my photo" promised. */
     val capture: Boolean = false,
+    val fromGrid: Boolean = false,
 )
 
 /** D78: a photo picked from the grid's ＋ — or D83: shared in — to be named and captured. */
@@ -100,11 +109,18 @@ fun BioDexNavHost(
     onSharedPhotoOpened: () -> Unit = {},
 ) {
     val container = LocalContext.current.appContainer
+    UsageObserver(navController, container.usage)
+    val removals: PendingRemovals = viewModel()
+    val openPhoto: (String) -> Unit = { id ->
+        removals.open(id, { container.usage.record(it) }) { navController.navigate(PhotoViewer(id)) }
+    }
+    val saved = rememberCaptureFeedback()
     LaunchedEffect(sharedPhotoUri) {
         val shared = sharedPhotoUri ?: return@LaunchedEffect
         // D83: the capture links the gallery's copy, like any other; the shared URI's grant
         // ends with the task. Kept only when the gallery has no match.
         val gallery = withContext(Dispatchers.IO) { container.photoGateway.galleryUriFor(shared) }
+        container.usage.record(Action.CAPTURE_STARTED)
         navController.navigate(Identify(gallery ?: shared, shared = true)) { popUpTo(DexGrid) }
         onSharedPhotoOpened()
     }
@@ -114,7 +130,7 @@ fun BioDexNavHost(
     }
     // D77: home to the grid, scrolled to the species just captured, from wherever the capture
     // was made.
-    val homeTo = { speciesId: String, note: String? ->
+    val homeTo: (String, String?) -> Unit = { speciesId: String, note: String? ->
         navController.getBackStackEntry<DexGrid>().savedStateHandle.apply {
             set(SCROLL_TO_KEY, speciesId)
             set(NOTE_KEY, note)
@@ -144,7 +160,10 @@ fun BioDexNavHost(
                     handle[SCROLL_TO_KEY] = null
                     handle[NOTE_KEY] = null
                 },
-                onOpenSpecies = { speciesId -> navController.navigate(EntryDetail(speciesId)) },
+                onOpenSpecies = { speciesId, visibleSpeciesIds ->
+                    handle[DETAIL_ORDER_KEY] = ArrayList(visibleSpeciesIds)
+                    navController.navigate(EntryDetail(speciesId, fromGrid = true))
+                },
                 onAddPhoto = pickPhoto,
                 onAddSpecies = addSpecies,
                 onOpenStats = { navController.navigate(Stats) },
@@ -153,31 +172,46 @@ fun BioDexNavHost(
         }
         composable<EntryDetail> { backStackEntry ->
             val route = backStackEntry.toRoute<EntryDetail>()
-            EntryDetailRoute(
-                speciesId = route.speciesId,
-                justUnlocked = route.justUnlocked,
-                homeAfterReveal = route.homeAfterReveal,
-                startCapture = route.capture,
-                onBack = { navController.popBackStack() },
-                onOpenPhoto = { captureId -> navController.navigate(PhotoViewer(captureId)) },
-                onOpenNearest = { navController.navigate(Nearest(route.speciesId)) },
-                // M20: a details-pending entry opened online looks itself up and presents the
-                // same confirmation card. Single-top, so a second emission cannot stack cards.
-                onBackfillReady = { draftId ->
-                    navController.navigate(ConfirmSpecies(draftId)) { launchSingleTop = true }
-                },
-                // D77: captured here, so home — scrolled to it — like "← Dex", from wherever
-                // the entry was opened.
-                onCaptured = { note -> homeTo(route.speciesId, note) },
-            )
+            val order = if (route.fromGrid) {
+                navController.getBackStackEntry<DexGrid>().savedStateHandle
+                    .get<ArrayList<String>>(DETAIL_ORDER_KEY).orEmpty()
+            } else emptyList()
+            val index = order.indexOf(route.speciesId)
+            val backfill: (String) -> Unit = { draftId ->
+                navController.navigate(ConfirmSpecies(draftId)) { launchSingleTop = true }
+            }
+            if (index >= 0 && order.size > 1) {
+                SpeciesPager(
+                    order = order,
+                    initialIndex = index,
+                    onBack = { navController.popBackStack() },
+                    onOpenPhoto = openPhoto,
+                    onOpenNearest = { navController.navigate(Nearest(it)) },
+                    onBackfillReady = backfill,
+                    onCaptured = homeTo,
+                )
+            } else {
+                EntryDetailRoute(
+                    speciesId = route.speciesId,
+                    justUnlocked = route.justUnlocked,
+                    homeAfterReveal = route.homeAfterReveal,
+                    startCapture = route.capture,
+                    onBack = { navController.popBackStack() },
+                    onOpenPhoto = openPhoto,
+                    onOpenNearest = { navController.navigate(Nearest(route.speciesId)) },
+                    onBackfillReady = backfill,
+                    onCaptured = { homeTo(route.speciesId, it) },
+                )
+            }
         }
         composable<Identify> { backStackEntry ->
             val route = backStackEntry.toRoute<Identify>()
             IdentifyRoute(
                 photo = PickedPhoto(route.photoUri, route.displayName, route.shared),
                 onBack = { navController.popBackStack() },
-                onCaptured = { speciesId, isFirst ->
-                    if (isFirst) revealThenHome(speciesId) else homeTo(speciesId, "+1 photo")
+                onCaptured = { speciesId, isFirst, personalBest ->
+                    saved()
+                    if (isFirst) revealThenHome(speciesId) else homeTo(speciesId, captureNote(personalBest))
                 },
                 // Q02: a name the dex lacks is added and captured with this photo in one go.
                 onAdd = { add ->
@@ -209,7 +243,7 @@ fun BioDexNavHost(
                 },
                 // A backfill only filled in an entry that already exists; going back to it is
                 // the whole of the outcome.
-                onAddedAndCaptured = revealThenHome,
+                onAddedAndCaptured = { saved(); revealThenHome(it) },
                 onUpdated = { navController.popBackStack() },
             )
         }
@@ -217,6 +251,13 @@ fun BioDexNavHost(
             val route = backStackEntry.toRoute<PhotoViewer>()
             PhotoViewerRoute(
                 captureId = route.captureId,
+                onSightingViewed = { id -> removals.open(id, { container.usage.record(it) }) {} },
+                onRemoval = { id, action ->
+                    if (navController.currentBackStackEntry == backStackEntry) {
+                        removals.enqueue(id, action)
+                        navController.popBackStack()
+                    }
+                },
                 onBack = { navController.popBackStack() },
             )
         }
@@ -233,8 +274,6 @@ fun BioDexNavHost(
         }
         composable<Stats> {
             StatsRoute(
-                // The bottom bar's Dex tab and the back arrow are the same move: Stats is
-                // always reached from the grid, so popping returns exactly where the user was.
                 onBack = { navController.popBackStack() },
                 onOpenSpecies = { speciesId -> navController.navigate(EntryDetail(speciesId)) },
             )
@@ -247,6 +286,7 @@ fun BioDexNavHost(
         }
         composable<Licenses> { LicensesRoute(onBack = { navController.popBackStack() }) }
     }
+    RemovalNotice(removals, container)
 }
 
 /**

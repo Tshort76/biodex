@@ -1,6 +1,5 @@
 package dev.tlong.biodex.ui.settings
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.tlong.biodex.ui.common.DexBackButton
 import dev.tlong.biodex.ui.theme.DexTheme
 import java.io.IOException
 
@@ -62,16 +62,9 @@ fun LicensesScreen(text: String, onBack: () -> Unit) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(
-                    text = "←",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.muted,
-                    modifier = Modifier.clickable(onClick = onBack),
-                )
+                DexBackButton(onBack = onBack)
                 Text(
                     text = "Licenses",
                     style = MaterialTheme.typography.headlineSmall.copy(

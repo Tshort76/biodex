@@ -1,12 +1,12 @@
 # Catalogue pipeline
 
-Builds the bundled Pacific USA catalogue asset the app ships with — 308 animals
-and 57 fungi. (80 plants and a Dr. Duke's ethnobotanical join were part of it
+Builds the bundled Pacific USA catalogue asset the app ships with — 308 animals, 57 fungi and three cacti. (80 plants and a Dr. Duke's ethnobotanical join were part of it
 from catalogue v2 to v7; they left in v8 — DESIGN.md D59, ARCHITECTURE.md 12.2.)
 
 ```
 tools/catalogue/region.json            (header + the seven ecosystems)
 tools/catalogue/curated_animals.json   (hand-authored input, 308 animals)
+tools/catalogue/curated_cacti.json     (hand-authored input, three cacti)
 tools/catalogue/curated_fungi.json     (hand-authored input, 57 fungi)
         │
         ├─ GBIF        accepted scientific name, kingdom, rank, class
@@ -18,15 +18,15 @@ app/src/main/assets/catalogue/pacific.json         (generated, committed to git)
 
 The input is split so the fungus curator and an animal edit never touch the
 same file. `region.json` owns `catalogueVersion`, `regionId`, `regionName` and
-the ecosystems; the two species files own nothing else.
+the ecosystems; the three species files own nothing else.
 
 The app never runs this. It runs on the build machine, its output is committed,
 and builds never touch the network.
 
 ## A second region: Argentina
 
-`argentina/` holds the Argentina BioDex's own `region.json`, `curated_animals.json` and
-`curated_fungi.json` (DESIGN.md D94), built to `argentina.json` by the same script:
+`argentina/` holds the Argentina BioDex's own `region.json`, `curated_animals.json`,
+`curated_fungi.json` and `curated_cacti.json` (DESIGN.md D94), built to `argentina.json` by the same script:
 
 ```bash
 make catalogue-argentina    # or: make catalogue, which builds both regions
@@ -44,6 +44,8 @@ commonly eaten there". Six Argentine names are pinned with `wikipediaTitle`, and
 with an `overrides.scientificName`, where GBIF lumps a species into a neighbour (the
 guanaco into the llama, the gray fox into the pampas fox). Each region writes its own
 report, `cache/report-argentina.txt`.
+
+Each region keeps `curated_cacti.json` next to `region.json`. Cactus records use curated field notes, accepted GBIF Cactaceae names, GBIF occurrence maps and local WebP illustrations. The Pacific selection follows the [Joshua Tree species list](https://www.nps.gov/jotr/learn/nature/cacti.htm). Argentine records cover [cardón](https://www.cactusinhabitat.org/index.php?id=61&p=specie), [paper spine cactus](https://powo.science.kew.org/taxon/urn%3Alsid%3Aipni.org%3Anames%3A250154-2) and [Patagonian cushion cactus](https://sib.gob.ar/especies/maihuenia-patagonica).
 
 ## Running it
 
@@ -143,6 +145,10 @@ resolves to the wrong article entirely. Two live cases:
 
 Whenever the report flags a `SYNONYM` status, check which article the asset's
 `provenance.wikipediaTitle` actually names before accepting the entry.
+
+An optional `sexingHint` opts an animal into male and female sighting progress.
+Write a short field mark that helps distinguish the sexes and qualify seasonal or
+adult-only traits. Keep the same hint in both inputs for a shared species.
 
 ## What the script does per animal
 

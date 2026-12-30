@@ -5,7 +5,10 @@ import dev.tlong.biodex.data.backup.PhotoReport
 import dev.tlong.biodex.data.backup.buildManifest
 import dev.tlong.biodex.data.backup.planExport
 import dev.tlong.biodex.domain.Capture
-import dev.tlong.biodex.ui.photoviewer.availabilityFor
+import dev.tlong.biodex.domain.PhotoReference
+import dev.tlong.biodex.domain.PlaceAnswer
+import dev.tlong.biodex.ui.photoviewer.viewingSources
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,8 +30,7 @@ class PhotolessCaptureTest {
     private fun photoless(id: String = "p1", speciesId: String = "salal") = Capture(
         id = id,
         speciesId = speciesId,
-        photoUri = null,
-        thumbPath = null,
+        photo = null,
         takenAt = 100L,
         createdAt = 100L,
     )
@@ -36,8 +38,7 @@ class PhotolessCaptureTest {
     private fun photographed(id: String = "a1", speciesId: String = "owl") = Capture(
         id = id,
         speciesId = speciesId,
-        photoUri = "content://media/1",
-        thumbPath = thumbnailRelativePath(id),
+        photo = PhotoReference("content://media/1", thumbnailRelativePath(id)),
         takenAt = 100L,
         createdAt = 100L,
     )
@@ -70,13 +71,8 @@ class PhotolessCaptureTest {
 
     @Test
     fun `a photoless capture is never offered a re-link`() {
-        val availability = availabilityFor(PhotoRef.None)
-
-        assertFalse(availability.offerRelink)
-        assertNull("no banner: nothing has gone wrong", availability.bannerText)
-        assertFalse(availability.showFullSize)
-        // The contrast that makes the point.
-        assertTrue(availabilityFor(PhotoRef.Revoked).offerRelink)
+        assertTrue(viewingSources(photoless(), File("/files")).isEmpty())
+        assertFalse(viewingSources(photographed(), File("/files")).isEmpty())
     }
 
     // -----------------------------------------------------------------------
@@ -90,7 +86,6 @@ class PhotolessCaptureTest {
         val plan = planCaptureDeletion(
             capture = capture,
             speciesCaptures = listOf(capture),
-            favoriteCaptureId = capture.id,
             uriReferenceCount = 0,
         )
 
@@ -106,7 +101,7 @@ class PhotolessCaptureTest {
             val photos = FakePhotoGateway()
             val registrar = CaptureRegistrar(store, photos, newCaptureId = { "cap-1" }, now = { 42L })
 
-            val result = registrar.register(speciesId = "salal", photoUri = null, locationLabel = "Ridge trail")
+            val result = registrar.register(speciesId = "salal", photoUri = null, place = PlaceAnswer("Ridge trail"))
 
             assertTrue(result is CaptureRegistrar.RegisterResult.Registered)
             assertEquals(emptyList<String>(), photos.persisted)
@@ -125,9 +120,9 @@ class PhotolessCaptureTest {
         val store = FakeCaptureStore()
         val registrar = CaptureRegistrar(store, FakePhotoGateway(), now = { 42L })
 
-        val first = registrar.register("salal", null, locationLabel = "Ridge trail")
+        val first = registrar.register("salal", null, place = PlaceAnswer("Ridge trail"))
             as CaptureRegistrar.RegisterResult.Registered
-        val again = registrar.register("salal", null, locationLabel = "Ridge trail")
+        val again = registrar.register("salal", null, place = PlaceAnswer("Ridge trail"))
             as CaptureRegistrar.RegisterResult.Registered
 
         assertTrue(first.isFirst)

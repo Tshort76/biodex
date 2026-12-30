@@ -15,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -36,6 +35,7 @@ import dev.tlong.biodex.domain.Neighbour
 import dev.tlong.biodex.domain.SpeciesSource
 import dev.tlong.biodex.domain.SpeciesSummary
 import dev.tlong.biodex.domain.TaxClass
+import dev.tlong.biodex.ui.common.DexBackTextButton
 import dev.tlong.biodex.ui.common.HopBadge
 import dev.tlong.biodex.ui.common.SectionHeader
 import dev.tlong.biodex.ui.common.SilhouetteIcon
@@ -84,9 +84,7 @@ fun NearestScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             ) {
-                TextButton(onClick = onBack) {
-                    Text(text = "‹ Back", color = colors.accent)
-                }
+                DexBackTextButton(label = "Back", onBack = onBack)
                 Box(modifier = Modifier.weight(1f))
                 Text(
                     text = "NEAREST",

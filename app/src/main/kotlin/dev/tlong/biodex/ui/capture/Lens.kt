@@ -8,21 +8,28 @@ import android.content.Intent
 import android.net.Uri
 
 /**
- * D72/D78. Opens [photoUri] in Google Lens, or — on a phone without the Google app — the share
- * sheet Lens would otherwise be picked from. Lens returns nothing to the caller: the name comes
- * back through the clipboard (D78). [prompt], when there is one, goes on the clipboard first for
- * pasting into Lens's question box, since Lens ignores text sent with the image (D85, D92).
+ * D72/D78/D127. Opens [photoUri] in Google Lens. A deliberate tap can fall back to the share
+ * sheet; the automatic handoff stays in Identify when Lens is unavailable. When present, the
+ * [prompt] goes on the clipboard for pasting into Lens's question box (D85, D92).
  */
-fun openInLens(context: Context, photoUri: String, prompt: String? = null) {
+fun openInLens(context: Context, photoUri: String, prompt: String?, allowChooser: Boolean): Boolean {
+    val opened = startLensActivity(context, lensIntentFor(photoUri)) ||
+        (allowChooser && startLensActivity(context, lensChooserFor(photoUri)))
+    if (!opened) return false
     prompt?.let {
         context.getSystemService(ClipboardManager::class.java)
             ?.setPrimaryClip(ClipData.newPlainText("Question for Lens", it))
     }
-    try {
-        context.startActivity(lensIntentFor(photoUri))
-    } catch (_: ActivityNotFoundException) {
-        context.startActivity(lensChooserFor(photoUri))
-    }
+    return true
+}
+
+private fun startLensActivity(context: Context, intent: Intent): Boolean = try {
+    context.startActivity(intent)
+    true
+} catch (_: ActivityNotFoundException) {
+    false
+} catch (_: SecurityException) {
+    false
 }
 
 /**

@@ -1,11 +1,16 @@
 package dev.tlong.biodex.ui.detail
 
 import dev.tlong.biodex.domain.Capture
+import dev.tlong.biodex.domain.Coordinates
+import dev.tlong.biodex.domain.PhotoReference
+import dev.tlong.biodex.domain.PhotoFraming
+import dev.tlong.biodex.domain.SightingMetadata
+import dev.tlong.biodex.domain.PhotoRating
+import java.time.ZoneId
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.time.ZoneId
-import java.util.Locale
 
 /**
  * D56. The sightings list is the record that outlives the photograph, so what it says must
@@ -28,11 +33,9 @@ class SightingsStateTest {
     ) = Capture(
         id = id,
         speciesId = "owl",
-        photoUri = if (photo) "content://media/$id" else null,
-        thumbPath = if (photo) "thumbnails/$id.jpg" else null,
+        photo = if (photo) PhotoReference("content://media/$id", "thumbnails/$id.jpg") else null,
         takenAt = takenAt,
-        lat = lat,
-        lng = lng,
+        coordinates = Coordinates.from(lat, lng),
         locationLabel = label,
         createdAt = takenAt,
     )
@@ -76,10 +79,23 @@ class SightingsStateTest {
     }
 
     @Test
+    fun `sorting keeps each photo with its own framing and rating`() {
+        val framing = PhotoFraming(.5f, .4f, 2f)
+        val photo = capture("a", afternoon).copy(
+            metadata = SightingMetadata(framing = framing, rating = PhotoRating.from(5)),
+        )
+        val rows = sightingRows(listOf(photo, capture("b", afternoon + 1, photo = false)))
+        assertNull(rows.first().thumbPath)
+        assertEquals("thumbnails/a.jpg", rows.last().thumbPath)
+        assertEquals(framing, rows.last().framing)
+        assertEquals(5, rows.last().ratingHalfStars)
+    }
+
+    @Test
     fun `a photo the gallery has since lost changes nothing here`() {
         // Same row, URI or not: the list reads takenAt, lat, lng and the label — all on the row.
         val kept = capture("x", afternoon, lat = 44.0, lng = -121.3)
-        val lost = kept.copy(photoUri = null)
+        val lost = kept.copy(photo = null)
         val a = sightingRows(listOf(kept), pacific, Locale.US).single()
         val b = sightingRows(listOf(lost), pacific, Locale.US).single()
         assertEquals(a.whenText, b.whenText)

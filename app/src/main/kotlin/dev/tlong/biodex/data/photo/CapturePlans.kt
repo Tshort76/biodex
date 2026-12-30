@@ -35,7 +35,8 @@ fun planRegistration(
         Entry(
             speciesId = capture.speciesId,
             caughtAt = capture.takenAt,
-            favoriteCaptureId = capture.id,
+            favoriteCaptureId = null,
+            preferOwnPhoto = (capture.ratingHalfStars ?: 0) >= 4,
             captureCount = 1,
         )
     } else {
@@ -47,9 +48,6 @@ fun planRegistration(
  * What deleting one capture must do (S07). Every field here is a hazard slice 3 or the
  * Android grant model left explicitly open:
  *
- * - [clearFavorite] — `entries.favoriteCaptureId` carries no foreign key (3.4), so a deleted
- *   favorite dangles unless this column is nulled. The DAO's status query then falls back to
- *   the earliest remaining capture, so the grid self-heals.
  * - [deleteEntry] — deleting the last capture reverts the species to uncaught. The *only*
  *   place in the app where a catch is lost, and it happens behind an explicit warning.
  * - [releaseUri] — null when another capture still references the same gallery photo.
@@ -62,7 +60,6 @@ data class CaptureDeletionPlan(
     val captureId: String,
     val speciesId: String,
     val deleteEntry: Boolean,
-    val clearFavorite: Boolean,
     val filesToDelete: List<String>,
     val releaseUri: String?,
 )
@@ -71,7 +68,6 @@ fun planCaptureDeletion(
     capture: Capture,
     /** Every capture of the same species, including the one being deleted. */
     speciesCaptures: List<Capture>,
-    favoriteCaptureId: String?,
     /** Captures anywhere in the database holding this exact `photoUri`, including this one. */
     uriReferenceCount: Int,
 ): CaptureDeletionPlan {
@@ -80,7 +76,6 @@ fun planCaptureDeletion(
         captureId = capture.id,
         speciesId = capture.speciesId,
         deleteEntry = remaining == 0,
-        clearFavorite = favoriteCaptureId == capture.id,
         filesToDelete = listOfNotNull(capture.thumbPath, capture.localCopyPath),
         // The photoless guard (D61). Such a capture holds no grant, so there is none to release, and
         // `uriReferenceCount` was never asked — the count query is keyed on a URI and a null
@@ -95,7 +90,7 @@ fun planCaptureDeletion(
  * deleted and the grant is handed back on the same shared-reference rule as deletion, but the
  * row — its date, its coordinates, its label, its note — is untouched, and so is the entry.
  * The favourite is left alone too: the entry-status query falls through a photoless favourite
- * to the earliest capture that still has a thumbnail, and if none does the tile draws the
+ * to the highest-rated capture with a thumbnail, and if none does the tile draws the
  * reference picture with M44's tick, which is the honest state.
  */
 data class PhotoUnlinkPlan(

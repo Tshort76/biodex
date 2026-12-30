@@ -118,6 +118,11 @@ data class BackupCapture(
     val lng: Double? = null,
     val locationLabel: String? = null,
     val note: String? = null,
+    val sex: String? = null,
+    val insectStage: String? = null,
+    val ratingHalfStars: Int? = null,
+    val framing: String? = null,
+    val shiny: Boolean = false,
 )
 
 /** What the user is told, and what the archive records about its own completeness. */

@@ -1,13 +1,15 @@
 package dev.tlong.biodex
 
+import dev.tlong.biodex.data.usage.Usage
 import android.content.Context
 import coil3.ImageLoader
 import dev.tlong.biodex.data.backup.AndroidBackupGateway
 import dev.tlong.biodex.data.backup.BackupGateway
 import dev.tlong.biodex.data.backup.BackupService
+import dev.tlong.biodex.data.backup.RoomBackupStore
 import dev.tlong.biodex.data.catalogue.AndroidAssetReader
-import dev.tlong.biodex.data.catalogue.CatalogueImporter
 import dev.tlong.biodex.data.catalogue.CATALOGUE_ASSET_PATHS
+import dev.tlong.biodex.data.catalogue.CatalogueImporter
 import dev.tlong.biodex.data.catalogue.RoomCatalogueStore
 import dev.tlong.biodex.data.db.AppDatabase
 import dev.tlong.biodex.data.net.GbifClient
@@ -17,16 +19,17 @@ import dev.tlong.biodex.data.net.SpeciesLookupRepository
 import dev.tlong.biodex.data.net.WikipediaClient
 import dev.tlong.biodex.data.photo.AndroidPhotoGateway
 import dev.tlong.biodex.data.photo.AndroidPlaceNamer
-import dev.tlong.biodex.data.photo.PlaceNamer
-import dev.tlong.biodex.data.place.AssetPlaceGazetteer
-import dev.tlong.biodex.data.place.PlaceGazetteer
 import dev.tlong.biodex.data.photo.CaptureRegistrar
 import dev.tlong.biodex.data.photo.PhotoGateway
+import dev.tlong.biodex.data.photo.PlaceNamer
+import dev.tlong.biodex.data.photo.RoomCaptureStore
+import dev.tlong.biodex.data.place.AssetPlaceGazetteer
+import dev.tlong.biodex.data.place.PlaceGazetteer
 import dev.tlong.biodex.data.repo.AddSpeciesRegistrar
 import dev.tlong.biodex.data.repo.DexRepository
+import dev.tlong.biodex.data.repo.RoomUserSpeciesStore
 import dev.tlong.biodex.data.repo.UserNameSweep
 import dev.tlong.biodex.data.settings.AppSettings
-import dev.tlong.biodex.domain.Kingdom
 import dev.tlong.biodex.media.AndroidNetworkMonitor
 import dev.tlong.biodex.media.CacheManager
 import dev.tlong.biodex.media.NetworkMonitor
@@ -41,19 +44,25 @@ import kotlinx.coroutines.launch
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 
-/**
- * Hand-wired singleton holder — the whole of this app's dependency injection
- * (ARCHITECTURE.md 1.2: no DI framework). Later slices add the OkHttp client, the
- * lookup repository and the media caches as further lazy properties here.
- */
+/** Process-scoped services and their dependencies. */
 class AppContainer(val appContext: Context) {
 
-    /** Lives as long as the process; the catalogue import is its only user in slice 3. */
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    internal val ratingPreferences by lazy {
+        dev.tlong.biodex.data.settings.RatingPreferences(appContext.noBackupFilesDir, applicationScope)
+    }
+    val usage by lazy { Usage(appContext.noBackupFilesDir, applicationScope) }
 
     val database: AppDatabase by lazy { AppDatabase.build(appContext) }
 
-    val dexRepository: DexRepository by lazy { DexRepository(database, settings.activeRegion) }
+    val dexRepository: DexRepository by lazy {
+        DexRepository(database, applicationScope, settings.activeRegion, settings.dimorphicSpecies) {
+            appContext.assets.list("sketches").orEmpty().filter { it.endsWith(".webp") }
+                .map { it.removeSuffix(".webp") }.toSet()
+        }
+    }
+    val captureStore by lazy { RoomCaptureStore(database) }
+    val userSpeciesStore by lazy { RoomUserSpeciesStore(database) }
 
     /** The platform half of the photo layer (ARCHITECTURE.md 4). */
     val photoGateway: PhotoGateway by lazy { AndroidPhotoGateway(appContext) }
@@ -75,7 +84,7 @@ class AppContainer(val appContext: Context) {
      */
     val captureRegistrar: CaptureRegistrar by lazy {
         CaptureRegistrar(
-            store = dexRepository,
+            store = captureStore,
             photos = photoGateway,
             keepLocalCopy = settings::keepLocalCopyNow,
             places = placeNamer,
@@ -106,7 +115,7 @@ class AppContainer(val appContext: Context) {
 
     /**
      * Media bytes bypass the 20 MB HTTP cache: images have Coil's own 250 MB disk cache, so
-     * letting them also write here would evict slice 7's API responses for nothing.
+     * letting them also write here would evict lookup responses for nothing.
      */
     private val mediaHttpClient: OkHttpClient by lazy {
         httpClient.newBuilder().cache(null).build()
@@ -123,7 +132,7 @@ class AppContainer(val appContext: Context) {
     }
 
     // -----------------------------------------------------------------------
-    // The user-added flow (slice 7, ARCHITECTURE.md 5.2 / M18–M21).
+    // User species (M18–M21).
     // -----------------------------------------------------------------------
 
     /** The one platform seam of the network layer; everything above it is testable Kotlin. */
@@ -140,11 +149,11 @@ class AppContainer(val appContext: Context) {
     val addSpeciesDrafts: AddSpeciesDraftHolder by lazy { AddSpeciesDraftHolder() }
 
     val addSpeciesRegistrar: AddSpeciesRegistrar by lazy {
-        AddSpeciesRegistrar(store = dexRepository, regionId = { settings.activeRegion.value })
+        AddSpeciesRegistrar(store = userSpeciesStore, regionId = { settings.activeRegion.value })
     }
 
     // -----------------------------------------------------------------------
-    // Export and import (slice 8, S01).
+    // Export and import (S01).
     // -----------------------------------------------------------------------
 
     private val backupGateway: BackupGateway by lazy {
@@ -152,7 +161,7 @@ class AppContainer(val appContext: Context) {
     }
 
     val backupService: BackupService by lazy {
-        BackupService(store = dexRepository, gateway = backupGateway)
+        BackupService(store = RoomBackupStore(database), gateway = backupGateway)
     }
 
     /** D94: one importer per bundled region, each with its own catalogue version. */

@@ -927,6 +927,12 @@ def build_species(entry, ecosystem_ids, refresh, report):
         "provenance": prov,
     }
 
+    if "sexingHint" in entry:
+        hint = entry["sexingHint"]
+        if not isinstance(hint, str) or not hint.strip():
+            raise SystemExit(f"{common}: sexingHint must be a nonempty field mark")
+        record["sexingHint"] = hint.strip()
+
     # --- curator overrides, applied last ----------------------------------
     for field, value in (entry.get("overrides") or {}).items():
         record[field] = value
@@ -1160,6 +1166,30 @@ def build_fungus(entry, ecosystem_ids, refresh, report, caution_review):
 ANIMAL_CLASSES = {"bird", "mammal", "reptile", "amphibian", "fish", "insect", "other_invertebrate"}
 
 
+def build_cactus(entry, refresh):
+    name = entry["scientificName"]
+    match = gbif_match(name, refresh) or {}
+    if (match.get("family") != "Cactaceae" or match.get("rank") != "SPECIES"
+            or match.get("canonicalName") != name or match.get("status") != "ACCEPTED"):
+        raise SystemExit(f"{name}: expected an accepted Cactaceae species in GBIF")
+    key = match["usageKey"]
+    return {
+        **entry,
+        "id": slugify(entry["commonName"]),
+        "kingdom": "cacti",
+        "taxClass": "cactus",
+        "silhouetteRes": "sil_cactus",
+        "uses": [],
+        "usesNote": None,
+        "lineage": lineage(match),
+        "rangeCells": range_cells(key, refresh),
+        "infoUrl": f"https://www.gbif.org/species/{key}",
+        "imageUrl": None,
+        "imageAttribution": None,
+        "provenance": {"scientificName": f"gbif:{key}", "description": "curated", "habitatText": "curated"},
+    }
+
+
 def validate(catalogue, ecosystem_ids, internals, expected_counts):
     """Everything section 11.3 says must hold before the asset is written.
 
@@ -1171,12 +1201,13 @@ def validate(catalogue, ecosystem_ids, internals, expected_counts):
 
     animals = [s for s in species if s["kingdom"] == "animal"]
     fungi = [s for s in species if s["kingdom"] == "fungus"]
+    cacti = [s for s in species if s["kingdom"] == "cacti"]
     # The counts come from the curated inputs rather than from literals here. The check
     # this is: every species the curator listed reached the asset, and the numbering is a
     # gapless 1..N per kingdom. Hardcoding the totals meant every expansion failed the
     # build on its own success, which teaches whoever hits it to edit the guard — and a
     # guard nobody trusts catches nothing.
-    for kingdom, built_species in (("animal", animals), ("fungus", fungi)):
+    for kingdom, built_species in (("animal", animals), ("fungus", fungi), ("cacti", cacti)):
         wanted = expected_counts.get(kingdom, 0)
         if len(built_species) != wanted:
             problems.append(
@@ -1225,6 +1256,9 @@ def validate(catalogue, ecosystem_ids, internals, expected_counts):
             # written, because a season and a bag limit go stale within the year.
             if s["usesNote"]:
                 problems.append(f"{sid}: an animal carries a note")
+        elif s["kingdom"] == "cacti":
+            if s["taxClass"] != "cactus" or s["silhouetteRes"] != "sil_cactus":
+                problems.append(f"{sid}: invalid cactus class or silhouette")
         elif s["kingdom"] == "fungus":
             internal = internals.get(sid, {})
             if s["taxClass"] not in FUNGUS_CLASSES:
@@ -1272,6 +1306,7 @@ def write_report(catalogue, report, path, internals):
     species = catalogue["species"]
     animals = [s for s in species if s["kingdom"] == "animal"]
     fungi = [s for s in species if s["kingdom"] == "fungus"]
+    cacti = [s for s in species if s["kingdom"] == "cacti"]
     lines = []
     add = lines.append
     add("BioDex — catalogue build report")
@@ -1292,13 +1327,14 @@ def write_report(catalogue, report, path, internals):
         add(f"  infoUrl              {sum(1 for s in group if s['infoUrl'])}/{total}")
         add("")
 
-    add(f"COVERAGE  (lede fallback across both kingdoms: {len(report['lede_fallback'])})")
+    add(f"COVERAGE  (lede fallback across all groups: {len(report['lede_fallback'])})")
     add("")
     coverage("ANIMALS", animals)
     coverage("FUNGI", fungi)
+    coverage("CACTI", cacti)
 
     add("CLASS DISTRIBUTION")
-    for kingdom, group in (("animal", animals), ("fungus", fungi)):
+    for kingdom, group in (("animal", animals), ("fungus", fungi), ("cacti", cacti)):
         add(f"  {kingdom}")
         for cls, n in sorted(Counter(s["taxClass"] for s in group).items(), key=lambda kv: -kv[1]):
             add(f"    {cls:20s} {n}")
@@ -1306,6 +1342,7 @@ def write_report(catalogue, report, path, internals):
 
     add("ECOSYSTEM DISTRIBUTION (a species counts in each of its ecosystems)")
     animal_eco, fungus_eco = Counter(), Counter()
+    cactus_eco = Counter(e for s in cacti for e in s["ecosystemIds"])
     for s in animals:
         animal_eco.update(s["ecosystemIds"])
     for s in fungi:
@@ -1313,7 +1350,7 @@ def write_report(catalogue, report, path, internals):
     for eco in catalogue["ecosystems"]:
         add(
             f"  {eco['name']:30s} {animal_eco[eco['id']]:3d} animals  "
-            f"{fungus_eco[eco['id']]:3d} fungi"
+            f"{fungus_eco[eco['id']]:3d} fungi  {cactus_eco[eco['id']]:3d} cacti"
         )
     add("")
 
@@ -1400,6 +1437,9 @@ def main():
     with open(args.fungi, encoding="utf-8") as fh:
         fungi_input = json.load(fh)
 
+    with Path(args.region).with_name("curated_cacti.json").open(encoding="utf-8") as fh:
+        cactus_entries = json.load(fh)["species"]
+
     ecosystems = region["ecosystems"]
     ecosystem_ids = {e["id"] for e in ecosystems}
     animal_entries = animals_input["species"]
@@ -1408,10 +1448,12 @@ def main():
     expected_counts = {
         "animal": len(animal_entries),
         "fungus": len(fungus_entries),
+        "cacti": len(cactus_entries),
     }
     if args.only:
         animal_entries = animal_entries[: args.only]
         fungus_entries = fungus_entries[: args.only]
+        cactus_entries = cactus_entries[: args.only]
 
     report = defaultdict(list)
     built = []
@@ -1440,9 +1482,11 @@ def main():
             failures.append(f"{entry['commonName']}: {type(exc).__name__}: {exc}")
             print(f"    !! FAILED: {exc}", file=sys.stderr)
 
-    # Kingdom then dex number: the asset reads animals 1..224, then fungi 1..30,
+    built.extend(build_cactus(entry, args.refresh) for entry in cactus_entries)
+
+    # Each group starts at 1,
     # and the importer applies the per-kingdom base (11.1).
-    kingdom_order = {"animal": 0, "fungus": 1}
+    kingdom_order = {"animal": 0, "fungus": 1, "cacti": 2}
     built.sort(key=lambda s: (kingdom_order[s["kingdom"]], s["dexNumber"]))
 
     # C03: every region's species share one table, keyed by a slug of the common name, so a

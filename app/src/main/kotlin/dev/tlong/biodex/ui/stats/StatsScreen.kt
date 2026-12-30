@@ -1,5 +1,6 @@
 package dev.tlong.biodex.ui.stats
 
+import dev.tlong.biodex.ui.common.framedModel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,10 +20,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +42,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import dev.tlong.biodex.appContainer
 import dev.tlong.biodex.data.photo.ownedFileModel
+import dev.tlong.biodex.ui.common.DexBackButton
+import androidx.compose.foundation.layout.statusBarsPadding
 import dev.tlong.biodex.ui.common.ClassMeter
 import dev.tlong.biodex.ui.common.EcosystemMeter
 import dev.tlong.biodex.ui.common.EcosystemMeterPair
@@ -46,9 +52,10 @@ import dev.tlong.biodex.ui.common.MeterBar
 import dev.tlong.biodex.ui.common.ProgressPill
 import dev.tlong.biodex.ui.common.RegionPill
 import dev.tlong.biodex.ui.common.SectionHeader
+import dev.tlong.biodex.ui.common.RatingStars
 import dev.tlong.biodex.ui.common.Silhouettes
 import dev.tlong.biodex.ui.common.SilhouetteIcon
-import dev.tlong.biodex.ui.grid.DexBottomBar
+import dev.tlong.biodex.ui.common.Sparkle
 import dev.tlong.biodex.ui.theme.DexTheme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -81,22 +88,16 @@ fun StatsScreen(
     val colors = DexTheme.colors
     Scaffold(
         containerColor = colors.bg,
-        bottomBar = { DexBottomBar(selected = 1, onDex = onBack, onStats = {}) },
-    ) { inner ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(inner)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp),
-        ) {
+        topBar = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 6.dp),
+                    .statusBarsPadding()
+                    .padding(end = 12.dp),
             ) {
+                DexBackButton(onBack = onBack)
                 Text(
                     text = "Stats",
                     style = MaterialTheme.typography.headlineSmall.copy(
@@ -107,26 +108,43 @@ fun StatsScreen(
                 Box(modifier = Modifier.weight(1f))
                 if (state.regionLabel.isNotEmpty()) RegionPill(state.regionLabel)
             }
-
-            // M29's pills, one per kingdom, under the title rather than beside it: the Stats
-            // header has no settings button to compete with, so the numbers get their own
-            // line — which is also what leaves room for a third.
+        },
+    ) { inner ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(inner)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.padding(bottom = 4.dp),
             ) {
                 ProgressPill(caught = state.overall.caught, total = state.overall.total)
-                if (state.showFungi) {
+                if (state.showNonAnimals) {
                     ProgressPill(
-                        caught = state.fungi.caught,
-                        total = state.fungi.total,
+                        caught = state.nonAnimals.caught,
+                        total = state.nonAnimals.total,
                         color = colors.warn,
-                        glyph = "\uD83C\uDF44",
+                        glyph = "🌿",
                     )
                 }
             }
 
             OverallMeter(state)
+            if (state.shinySightings > 0) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(vertical = 8.dp),
+                ) {
+                    Sparkle(description = null)
+                    val unit = if (state.shinySightings == 1) "sighting" else "sightings"
+                    Text("Shiny · ${state.shinySpecies} species · ${state.shinySightings} $unit", color = colors.fg)
+                }
+            }
+            PhotographyCard(state.photography)
 
             SectionHeader(ecosystemHeader(state))
             if (state.ecosystems.isEmpty()) {
@@ -134,11 +152,11 @@ fun StatsScreen(
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     state.ecosystems.forEach { progress ->
-                        if (state.showFungi) {
+                        if (state.showNonAnimals) {
                             EcosystemMeterPair(
                                 label = progress.ecosystem.name,
                                 animals = progress.animals,
-                                fungi = progress.fungi,
+                                nonAnimals = progress.nonAnimals,
                             )
                         } else {
                             EcosystemMeter(
@@ -153,7 +171,7 @@ fun StatsScreen(
             SectionHeader("By class")
             if (state.classes.isEmpty()) {
                 EmptyNote("No species yet.")
-            } else if (!state.multipleKingdoms) {
+            } else if (!state.showNonAnimals) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     state.classes.forEach { row ->
                         ClassMeter(label = row.label, meter = row.meter)
@@ -161,9 +179,9 @@ fun StatsScreen(
                 }
             } else {
                 // 11.4's groups. A group whose list is empty draws no sub-header, so a region
-                // with only one kingdom in it never shows a heading over nothing.
+                // with only one collection in it never shows a heading over nothing.
                 ClassGroup("Animals", state.animalClasses, colors.accent)
-                ClassGroup("Fungi", state.fungusClasses, colors.warn)
+                ClassGroup("Non-animals", state.nonAnimalClasses, colors.warn)
             }
 
             SectionHeader("Recently caught")
@@ -184,24 +202,27 @@ fun StatsScreen(
             }
 
             Box(modifier = Modifier.height(16.dp))
-            TextButton(onClick = onBack) {
-                Text(text = "← Back to the dex", color = colors.accent)
+            if (state.missingSketches.isNotEmpty()) {
+                var expanded by remember(state.regionLabel) { mutableStateOf(false) }
+                TextButton(onClick = { expanded = !expanded }) {
+                    val arrow = if (expanded) "▴" else "▾"
+                    Text("Missing sketches · ${state.missingSketches.size}  $arrow", color = colors.muted)
+                }
+                if (expanded) {
+                    SelectionContainer {
+                        Text(
+                            state.missingSketches.joinToString("\n"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.fg,
+                        )
+                    }
+                }
             }
         }
     }
 }
 
-/**
- * `.big` — the headline. One kingdom gets the shipped card (`47 / 120` and a percent line);
- * two or three kingdoms get `.big.two`: a block each, side by side, never one blended
- * fraction (D13).
- *
- * Three blocks stay side by side rather than going two-plus-one. The row is the whole point
- * of the layout — three life lists the eye compares in one movement — and stacking the third
- * underneath would read as a subordinate kingdom rather than a third one. What it costs is
- * width: on a 360dp phone each block gets about 93dp, so the three-up path drops the numeral
- * a size (see [KingdomBlock]) to keep `120 / 120` on one line.
- */
+/** D134 keeps the two collection fractions side by side. */
 @Composable
 private fun OverallMeter(state: StatsUiState) {
     val colors = DexTheme.colors
@@ -214,23 +235,10 @@ private fun OverallMeter(state: StatsUiState) {
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        // Only the kingdoms the region actually has get a block, so a catalogue with no
-        // fungi never draws "Fungi 0 / 0" beside the animals.
-        val blocks = buildList {
-            add(Triple("Animals", state.overall, colors.accent))
-            if (state.showFungi) add(Triple("Fungi", state.fungi, colors.warn))
-        }
-        if (blocks.size > 1) {
-            Row(horizontalArrangement = Arrangement.spacedBy(if (blocks.size > 2) 10.dp else 14.dp)) {
-                blocks.forEach { (label, meter, fill) ->
-                    KingdomBlock(
-                        label = label,
-                        meter = meter,
-                        fill = fill,
-                        compact = blocks.size > 2,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+        if (state.showNonAnimals) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                CollectionBlock("Animals", state.overall, colors.accent, Modifier.weight(1f))
+                CollectionBlock("Non-animals", state.nonAnimals, colors.warn, Modifier.weight(1f))
             }
         } else {
             Row(verticalAlignment = Alignment.Bottom) {
@@ -259,7 +267,7 @@ private fun OverallMeter(state: StatsUiState) {
                 color = colors.muted,
             )
         }
-        if (!state.multipleKingdoms) {
+        if (!state.showNonAnimals) {
             MeterBar(
                 fraction = state.overall.fraction,
                 fill = colors.accent,
@@ -270,20 +278,12 @@ private fun OverallMeter(state: StatsUiState) {
     }
 }
 
-/**
- * One block of `.big.two`: the kingdom's name, its fraction, and its own bar.
- *
- * [compact] drops the numeral from `headlineMedium` to `headlineSmall`. Three blocks on a
- * 360dp phone leave about 93dp each, which the larger numeral plus ` / 120` overruns — and
- * it overruns by wrapping, which no unit test and no `assembleDebug` would have caught.
- */
 @Composable
-private fun KingdomBlock(
+private fun CollectionBlock(
     label: String,
     meter: dev.tlong.biodex.domain.Meter,
     fill: androidx.compose.ui.graphics.Color,
     modifier: Modifier = Modifier,
-    compact: Boolean = false,
 ) {
     val colors = DexTheme.colors
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -297,12 +297,9 @@ private fun KingdomBlock(
             color = colors.muted,
         )
         Row(verticalAlignment = Alignment.Bottom) {
-            val numeral =
-                if (compact) MaterialTheme.typography.headlineSmall
-                else MaterialTheme.typography.headlineMedium
             Text(
                 text = "${meter.caught}",
-                style = numeral.copy(
+                style = MaterialTheme.typography.headlineMedium.copy(
                     fontWeight = FontWeight.Bold,
                     fontFeatureSettings = "tnum",
                 ),
@@ -311,10 +308,7 @@ private fun KingdomBlock(
             )
             Text(
                 text = " / ${meter.total}",
-                style = (
-                    if (compact) MaterialTheme.typography.bodySmall
-                    else MaterialTheme.typography.bodyMedium
-                    ).copy(fontFeatureSettings = "tnum"),
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                 color = colors.muted,
                 maxLines = 1,
                 modifier = Modifier.padding(bottom = 3.dp),
@@ -339,11 +333,11 @@ private fun ClassGroup(
 }
 
 /**
- * The section header over the ecosystem meters, naming the kingdoms whose bars are stacked
+ * The section header over the ecosystem meters, naming the collections whose bars are stacked
  * in each row so the `12/24 · 1/9` cell can be read without counting bars.
  */
 internal fun ecosystemHeader(state: StatsUiState): String =
-    if (state.showFungi) "By ecosystem · animals / fungi" else "By ecosystem"
+    if (state.showNonAnimals) "By ecosystem · animals / non-animals" else "By ecosystem"
 
 /**
  * The mockup's `39% caught · 3 of your own · last new catch Aug 30, 2026`. Each clause
@@ -352,12 +346,12 @@ internal fun ecosystemHeader(state: StatsUiState): String =
  * D29 dropped the `+`: the user's own species are inside the fractions now, so the clause
  * says how many of the caught species they added rather than announcing an extra pile.
  *
- * The percentage is dropped once the region has a second kingdom: frame 5 drops it too, and
+ * The percentage is dropped once the region has a second collection: frame 5 drops it too, and
  * one percentage over two or three life lists would have to blend them, which D13 forbids.
- * Each kingdom's own bar carries its share instead.
+ * Each collection's own bar carries its share instead.
  */
 internal fun summaryLine(state: StatsUiState): String = buildList {
-    if (!state.multipleKingdoms) add("${state.percentCaught}% caught")
+    if (!state.showNonAnimals) add("${state.percentCaught}% caught")
     if (state.userAdded > 0) add("${state.userAdded} of your own")
     state.lastCatchAt?.let { add("last new catch ${statsDateFormat.format(Date(it))}") }
 }.joinToString(" · ")
@@ -385,9 +379,9 @@ private fun RecentCatchTile(catch: RecentCatch, onClick: () -> Unit) {
         ) {
             if (thumbModel != null) {
                 AsyncImage(
-                    model = thumbModel,
+                    model = framedModel(thumbModel, catch.framing),
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
+                    contentScale = if (catch.framing == null) ContentScale.Crop else ContentScale.Fit,
                     error = painterResource(
                         Silhouettes.resolve(context, catch.silhouetteRes, catch.taxClass),
                     ),
@@ -434,3 +428,37 @@ private fun EmptyNote(text: String) {
 
 private val statsDateFormat = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
 private val recentDateFormat = SimpleDateFormat("MMM dd", Locale.getDefault())
+
+@Composable
+private fun PhotographyCard(stats: PhotographyStats) {
+    val peak = stats.counts.maxOrNull() ?: return
+    if (peak == 0) return
+    val colors = DexTheme.colors
+    SectionHeader("Photography")
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.card).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            "${stats.threeStarSpecies} three-star species · ${stats.improvedSpecies} improved",
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.fg,
+        )
+        Text(
+            "Improved species beat a previous best. Only linked photos count.",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.muted,
+        )
+        for (score in 6 downTo 1) {
+            val count = stats.counts[score - 1]
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                RatingStars(score)
+                Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(colors.rule)) {
+                    Box(Modifier.fillMaxWidth(count.toFloat() / peak).height(6.dp).background(colors.accent))
+                }
+                Text(count.toString(), Modifier.width(42.dp), color = colors.fg,
+                    style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}

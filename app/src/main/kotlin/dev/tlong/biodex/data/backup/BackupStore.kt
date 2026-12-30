@@ -1,9 +1,6 @@
 package dev.tlong.biodex.data.backup
 
-/**
- * The database half of export and import. `DexRepository` implements it, beside
- * `CaptureStore` and `UserSpeciesStore` — the pattern slices 5 and 7 established.
- */
+/** Snapshot reads and atomic application of a validated archive merge. */
 interface BackupStore {
 
     /** Everything an archive contains, read in one pass. */

@@ -56,7 +56,22 @@ class AndroidPhotoGatewayTest {
         val file = ownedFile(context.filesDir, relative!!)
         assertTrue("the thumbnail must exist before any capture row does", file.exists())
         val decoded = BitmapFactory.decodeFile(file.absolutePath)
-        assertEquals(THUMBNAIL_LONG_EDGE_PX, maxOf(decoded.width, decoded.height))
+        assertEquals(1280, maxOf(decoded.width, decoded.height))
+        assertEquals(853, decoded.height)
+    }
+
+    @Test
+    fun offlineImageRemainsUsableAfterRemovingTheSource() {
+        val uri = sourceImage(1600, 2400)
+        val path = gateway.writeThumbnail("offline", uri.toString())!!
+        assertTrue(File(uri.path!!).delete())
+
+        val saved = ownedFileModel(context.filesDir, path)!!
+        val pixels = decodeRatingPhoto(context.contentResolver, saved)
+        assertNotNull(pixels)
+        assertEquals(1024, pixels!!.height)
+        pixels.recycle()
+        assertEquals(1280, BitmapFactory.decodeFile(ownedFile(context.filesDir, path).path).height)
     }
 
     @Test

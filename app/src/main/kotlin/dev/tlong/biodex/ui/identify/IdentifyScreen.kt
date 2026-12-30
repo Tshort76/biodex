@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -54,11 +55,20 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import dev.tlong.biodex.R
 import dev.tlong.biodex.appContainer
+import dev.tlong.biodex.domain.InsectStage
+import dev.tlong.biodex.domain.PhotoRating
+import dev.tlong.biodex.domain.SightingMetadata
+import dev.tlong.biodex.domain.SightingSex
 import dev.tlong.biodex.domain.SpeciesSummary
+import dev.tlong.biodex.domain.TaxClass
+import dev.tlong.biodex.ui.capture.PhotoRatingDialog
 import dev.tlong.biodex.ui.capture.PickedPhoto
 import dev.tlong.biodex.ui.capture.PlacePromptDialog
 import dev.tlong.biodex.ui.capture.openInLens
+import dev.tlong.biodex.ui.common.DexBackButton
+import dev.tlong.biodex.ui.common.InsectStagePicker
 import dev.tlong.biodex.ui.common.PrimaryCta
+import dev.tlong.biodex.ui.common.SightingSexPicker
 import dev.tlong.biodex.ui.common.SilhouetteIcon
 import dev.tlong.biodex.ui.reveal.RAINBOW_ARC
 import dev.tlong.biodex.ui.theme.DexTheme
@@ -71,7 +81,7 @@ import dev.tlong.biodex.ui.theme.DexTheme
 fun IdentifyRoute(
     photo: PickedPhoto,
     onBack: () -> Unit,
-    onCaptured: (speciesId: String, isFirst: Boolean) -> Unit,
+    onCaptured: (speciesId: String, isFirst: Boolean, personalBest: Int?) -> Unit,
     onAdd: (IdentifyEvent.Add) -> Unit,
 ) {
     val context = LocalContext.current
@@ -80,23 +90,45 @@ fun IdentifyRoute(
         factory = IdentifyViewModel.factory(context.appContainer, photo),
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val placePrompt by viewModel.placePrompt.collectAsStateWithLifecycle()
+    val placePrompt by viewModel.workflow.prompt.collectAsStateWithLifecycle()
     val lensPrompt by viewModel.lensPrompt.collectAsStateWithLifecycle()
     var message by rememberSaveable { mutableStateOf<String?>(null) }
 
-    // Lens hands nothing back; the name returns on the clipboard, and fills the search. Android lets only the app
-    // with window focus read it, and focus arrives a moment after resume, so this keys on focus.
-    val focused = LocalWindowInfo.current.isWindowFocused
+    val openLens: (Boolean) -> Unit = { automatic ->
+        viewModel.lens.skipAutoOpen()
+        val prompt = viewModel.lensPrompt.value
+        val launchedAt = System.currentTimeMillis()
+        if (openInLens(context, photo.uri, prompt, allowChooser = !automatic)) {
+            viewModel.lens.onLaunch(launchedAt, prompt)
+            message = null
+        } else {
+            message = "Google Lens couldn’t open. Search by species name or try again."
+        }
+    }
+
+    // Android allows clipboard reads once Identify has window focus again. Lens sends no result.
+    val window = LocalWindowInfo.current
+    val focused = window.isWindowFocused
     LaunchedEffect(focused) {
         if (!focused) return@LaunchedEffect
-        val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip
-        viewModel.onClipboard(clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString())
+        if (viewModel.lens.shouldAutoOpen) {
+            viewModel.awaitLensPrompt()
+            if (window.isWindowFocused && viewModel.lens.shouldAutoOpen) openLens(true)
+        } else {
+            val clipboard = context.getSystemService(ClipboardManager::class.java)
+            viewModel.lens.onReturn(
+                clipboardTimestamp = { clipboard?.primaryClipDescription?.timestamp },
+                clipboardText = {
+                    clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+                },
+            )?.let(viewModel::onLensName)
+        }
     }
 
     LaunchedEffect(Unit) {
         viewModel.eventFlow.collect { event ->
             when (event) {
-                is IdentifyEvent.Captured -> onCaptured(event.speciesId, event.isFirst)
+                is IdentifyEvent.Captured -> onCaptured(event.speciesId, event.isFirst, event.personalBest)
                 is IdentifyEvent.Add -> onAdd(event)
                 IdentifyEvent.Unreadable -> message = "That photo could not be read — nothing was saved."
             }
@@ -112,9 +144,9 @@ fun IdentifyRoute(
     placePrompt?.let { place ->
         PlacePromptDialog(
             place = place,
-            onQueryChange = viewModel::onPlaceQueryChange,
-            onPlaceEntered = viewModel::onPlaceEntered,
-            onDismiss = viewModel::onPlacePromptDismissed,
+            onQueryChange = viewModel.workflow::search,
+            onPlaceEntered = viewModel.workflow::submit,
+            onDismiss = { viewModel.workflow.cancel(releasePhoto = false) },
         )
     }
 
@@ -122,10 +154,7 @@ fun IdentifyRoute(
         state = state,
         message = message,
         onBack = leave,
-        onOpenLens = {
-            viewModel.onLensOpened()
-            openInLens(context, photo.uri, lensPrompt)
-        },
+        onOpenLens = { openLens(false) },
         placeForLens = lensPrompt != null,
         onQueryChange = viewModel::onQueryChange,
         onSearchOnline = viewModel::onSearchOnline,
@@ -147,7 +176,7 @@ fun IdentifyScreen(
     onQueryChange: (String) -> Unit,
     onSearchOnline: () -> Unit,
     onSelect: (String) -> Unit,
-    onRegister: () -> Unit,
+    onRegister: (SightingMetadata) -> Unit,
     placeForLens: Boolean = false,
 ) {
     val colors = DexTheme.colors
@@ -164,15 +193,9 @@ fun IdentifyScreen(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(top = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = "←",
-                style = MaterialTheme.typography.titleLarge,
-                color = colors.muted,
-                modifier = Modifier.clickable(onClick = onBack),
-            )
+            DexBackButton(onBack = onBack)
             Text(
                 text = "What is it?",
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
@@ -254,12 +277,36 @@ fun IdentifyScreen(
         message?.let {
             Text(text = it, style = MaterialTheme.typography.labelSmall, color = colors.warn)
         }
-        PrimaryCta(
-            label = state.registerLabel,
-            enabled = state.canRegister,
-            onClick = onRegister,
-            fill = if (state.unlocksSpecies) Brush.horizontalGradient(RAINBOW_ARC) else null,
-        )
+        val species = state.target
+        key(species?.id) {
+            var sex by rememberSaveable { mutableStateOf<SightingSex?>(null) }
+            var insectStage by rememberSaveable { mutableStateOf<InsectStage?>(null) }
+            if (species?.taxClass == TaxClass.INSECT) {
+                InsectStagePicker(insectStage, onSelect = { insectStage = it }, enabled = state.canRegister)
+            }
+            if (species?.tracksSex == true) {
+                SightingSexPicker(sex, onSelect = { sex = it }, enabled = state.canRegister)
+            }
+            var ratePhoto by rememberSaveable(state.photo.uri) { mutableStateOf(false) }
+            if (ratePhoto && species != null) {
+                PhotoRatingDialog(
+                    photoUri = state.photo.uri,
+                    onDismiss = { ratePhoto = false },
+                    onSave = { rating, framing ->
+                        ratePhoto = false
+                        onRegister(SightingMetadata(sex, insectStage, PhotoRating.from(rating), framing))
+                    },
+                )
+            }
+            PrimaryCta(
+                label = state.registerLabel,
+                enabled = state.canRegister,
+                onClick = {
+                    if (species == null) onRegister(SightingMetadata()) else ratePhoto = true
+                },
+                fill = if (state.unlocksSpecies) Brush.horizontalGradient(RAINBOW_ARC) else null,
+            )
+        }
     }
 }
 
@@ -405,7 +452,12 @@ private fun SpeciesRow(species: SpeciesSummary, selected: Boolean, onClick: () -
         }
         // D97: the outline says selected, so this says caught or not, selected or not.
         Text(
-            text = if (species.caught) "✓ caught" else "uncaught",
+            text = when {
+                InsectStage.LARVA in species.recordedInsectStages &&
+                    InsectStage.ADULT !in species.recordedInsectStages -> "✓ Larva recorded"
+                species.caught -> "✓ caught"
+                else -> "uncaught"
+            },
             style = MaterialTheme.typography.labelSmall.copy(
                 fontSize = 10.sp,
                 fontWeight = if (species.caught) FontWeight.SemiBold else FontWeight.Normal,

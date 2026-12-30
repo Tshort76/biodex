@@ -1,9 +1,12 @@
 package dev.tlong.biodex.ui.stats
 
+import dev.tlong.biodex.domain.PhotoFraming
 import dev.tlong.biodex.domain.DexProgress
 import dev.tlong.biodex.domain.EcosystemProgress
 import dev.tlong.biodex.domain.Kingdom
 import dev.tlong.biodex.domain.Meter
+import dev.tlong.biodex.domain.RatedPhoto
+import kotlinx.coroutines.flow.flowOf
 import dev.tlong.biodex.domain.SpeciesSummary
 import dev.tlong.biodex.domain.TaxClass
 import kotlinx.coroutines.flow.Flow
@@ -23,12 +26,16 @@ import kotlinx.coroutines.flow.combine
 
 data class StatsUiState(
     val regionLabel: String = "",
-    /** The animal meter. It heads the screen beside [fungi]. */
+    /** The animal meter. It heads the screen beside [nonAnimals]. */
     val overall: Meter = Meter(0, 0, 0),
-    val fungi: Meter = Meter(0, 0, 0),
+    val nonAnimals: Meter = Meter(0, 0, 0),
     val ecosystems: List<EcosystemProgress> = emptyList(),
     val classes: List<ClassRow> = emptyList(),
     val recent: List<RecentCatch> = emptyList(),
+    val missingSketches: List<String> = emptyList(),
+    val shinySpecies: Int = 0,
+    val shinySightings: Int = 0,
+    val photography: PhotographyStats = PhotographyStats(),
     /** Epoch millis of the newest *first* catch, or null when nothing is caught. */
     val lastCatchAt: Long? = null,
     val loading: Boolean = true,
@@ -37,22 +44,10 @@ data class StatsUiState(
     val percentCaught: Int
         get() = if (overall.total == 0) 0 else overall.caught * 100 / overall.total
 
-    /**
-     * The switch between the shipped one-kingdom screen and M26's two-kingdom one (M29). While
-     * a region has no fungi in it, every fungal element would read `0/0`, so the screen
-     * renders exactly as it first shipped.
-     */
-    val showFungi: Boolean get() = fungi.total > 0
-
-    /**
-     * True once the region holds more than one life list. It is what the screen switches on
-     * where the question is "one fraction or several" rather than "which kingdom" — the
-     * headline card, the class grouping and the percent line.
-     */
-    val multipleKingdoms: Boolean get() = showFungi
+    val showNonAnimals: Boolean get() = nonAnimals.total > 0
 
     /** How many caught species are the user's own, across every kingdom (D29, 11.4). */
-    val userAdded: Int get() = overall.userAdded + fungi.userAdded
+    val userAdded: Int get() = overall.userAdded + nonAnimals.userAdded
 
     /**
      * 11.4's "By class" groups. `perClass` carries only classes the catalogue actually has,
@@ -61,8 +56,8 @@ data class StatsUiState(
     val animalClasses: List<ClassRow>
         get() = classes.filter { it.taxClass.kingdom == Kingdom.ANIMAL }
 
-    val fungusClasses: List<ClassRow>
-        get() = classes.filter { it.taxClass.kingdom == Kingdom.FUNGUS }
+    val nonAnimalClasses: List<ClassRow>
+        get() = classes.filter { it.taxClass.kingdom != Kingdom.ANIMAL }
 }
 
 data class ClassRow(val taxClass: TaxClass, val label: String, val meter: Meter)
@@ -78,6 +73,7 @@ data class RecentCatch(
     val commonName: String,
     val caughtAt: Long,
     val thumbPath: String?,
+    val framing: PhotoFraming? = null,
     val silhouetteRes: String,
     val taxClass: TaxClass,
 )
@@ -88,19 +84,27 @@ const val RECENT_CATCH_LIMIT = 12
 fun statsUiState(
     progress: Flow<DexProgress>,
     species: Flow<List<SpeciesSummary>>,
-): Flow<StatsUiState> = combine(progress, species) { dexProgress, allSpecies ->
-    buildStatsUiState(dexProgress, allSpecies)
+    photos: Flow<List<RatedPhoto>> = flowOf(emptyList()),
+): Flow<StatsUiState> = combine(progress, species, photos) { dexProgress, allSpecies, rated ->
+    buildStatsUiState(dexProgress, allSpecies, rated)
 }
 
 fun buildStatsUiState(
     progress: DexProgress,
     species: List<SpeciesSummary>,
+    photos: List<RatedPhoto> = emptyList(),
 ): StatsUiState {
     val caught = species.filter { it.caughtAt != null }.sortedByDescending { it.caughtAt }
     return StatsUiState(
         regionLabel = progress.regionName,
+        shinySpecies = species.count { it.shinyCount > 0 },
+        shinySightings = species.sumOf { it.shinyCount },
+        missingSketches = species.filter { it.sketchId == null }.map {
+            listOfNotNull(it.commonName, it.scientificName, it.id).joinToString(" · ")
+        },
         overall = progress.animals,
-        fungi = progress.fungi,
+        photography = photographyStats(species.mapTo(mutableSetOf()) { it.id }, photos),
+        nonAnimals = progress.nonAnimals,
         ecosystems = progress.perEcosystem,
         classes = progress.perClass.map { (taxClass, meter) ->
             ClassRow(taxClass, classLabel(taxClass), meter)
@@ -111,6 +115,7 @@ fun buildStatsUiState(
                 commonName = summary.commonName,
                 caughtAt = summary.caughtAt!!,
                 thumbPath = summary.thumbPath,
+                framing = summary.coverFraming,
                 silhouetteRes = summary.silhouetteRes,
                 taxClass = summary.taxClass,
             )
@@ -136,5 +141,26 @@ fun classLabel(taxClass: TaxClass): String = when (taxClass) {
     TaxClass.OTHER_INVERTEBRATE -> "Other invertebrates"
     TaxClass.MUSHROOM -> "Mushrooms"
     TaxClass.BRACKET -> "Brackets"
+    TaxClass.CACTUS -> "Cacti"
     TaxClass.OTHER_FUNGUS -> "Other fungi"
+}
+
+data class PhotographyStats(
+    val counts: List<Int> = List(6) { 0 },
+    val threeStarSpecies: Int = 0,
+    val improvedSpecies: Int = 0,
+)
+
+internal fun photographyStats(region: Set<String>, photos: List<RatedPhoto>): PhotographyStats {
+    val counts = IntArray(6)
+    val best = mutableMapOf<String, Int>()
+    val improved = mutableSetOf<String>()
+    for ((id, score) in photos) {
+        if (id !in region) continue
+        counts[score - 1]++
+        val previous = best[id]
+        if (previous != null && score > previous) improved.add(id)
+        best[id] = maxOf(previous ?: 0, score)
+    }
+    return PhotographyStats(counts.toList(), best.values.count { it == 6 }, improved.size)
 }

@@ -4,6 +4,7 @@ import dev.tlong.biodex.data.db.EntryStatusRow
 import dev.tlong.biodex.data.db.SpeciesEcosystemCrossRef
 import dev.tlong.biodex.data.db.SpeciesEntity
 import dev.tlong.biodex.data.db.SpeciesRegionEntity
+import dev.tlong.biodex.domain.InsectStage
 import dev.tlong.biodex.domain.Kingdom
 import dev.tlong.biodex.domain.SpeciesSource
 import dev.tlong.biodex.domain.TaxClass
@@ -19,6 +20,44 @@ import org.junit.Test
  * caught/uncaught rule and the thumbnail choice are worth pinning here.
  */
 class SummaryAssemblyTest {
+    @Test fun butterflyAliasesReachTheSameCardInGridAndIdentify() {
+        val card = SummaryIndex(emptyList(), emptyList()).summary(
+            species("ar-clymena-eighty-eight", 247).copy(commonName = "Clymena Eighty-eight"),
+        )
+        for (name in listOf("88 butterfly", "Eighty Eight Butterfly", "Cramer's eighty-eight")) {
+            assertTrue(dev.tlong.biodex.ui.grid.matchesQuery(card, name))
+            assertNull(dev.tlong.biodex.ui.grid.addableNameFor(listOf(card), name))
+            assertEquals(listOf(card), dev.tlong.biodex.ui.identify.rankedMatches(listOf(card), name))
+        }
+    }
+
+    @Test fun customDimorphismRevealsExistingSightingSex() {
+        val row = species("bird", 1, SpeciesSource.USER)
+        val statuses = listOf(EntryStatusRow("bird", 1, 1, null, maleRecorded = true))
+        assertFalse(SummaryIndex(emptyList(), statuses).summary(row).tracksSex)
+        val summary = SummaryIndex(emptyList(), statuses, setOf("bird")).summary(row)
+        assertTrue(summary.tracksSex)
+        assertEquals(setOf(dev.tlong.biodex.domain.SightingSex.MALE), summary.recordedSexes)
+    }
+
+    @Test
+    fun resolvesOnlyKnownArtwork() {
+        val curated = species("bird", 1).copy(scientificName = "Bubo bubo")
+        val user = species("user-1", 9001, SpeciesSource.USER).copy(scientificName = " BUBO  bubo ")
+        val rows = listOf(curated, user)
+        assertEquals("bird", SketchIndex(rows, setOf("bird")).resolve(user))
+        assertNull(SketchIndex(rows, emptySet()).resolve(user))
+        assertNull(SketchIndex(rows, setOf("bird")).resolve(user.copy(scientificName = null)))
+        assertEquals("taxon-bubo-bubo", SketchIndex(rows, setOf("taxon-bubo-bubo")).resolve(user))
+        assertEquals("user-1", SketchIndex(rows, setOf("user-1")).resolve(user))
+    }
+
+    private fun assembleSummaries(
+        species: List<SpeciesEntity>,
+        memberships: List<SpeciesEcosystemCrossRef>,
+        statuses: List<EntryStatusRow>,
+    ) = species.map(SummaryIndex(memberships, statuses)::summary)
+
 
     private fun species(
         id: String,
@@ -63,6 +102,25 @@ class SummaryAssemblyTest {
         assertEquals(1_700_000_000_000L, heron.caughtAt)
         assertEquals("thumbnails/a.jpg", heron.thumbPath)
         assertEquals(4, heron.captureCount)
+    }
+
+    @Test
+    fun `caught insects track larva and adult independently of untagged sightings`() {
+        val insect = species("butterfly", 20).copy(taxClass = TaxClass.INSECT)
+        fun summary(larva: Boolean, adult: Boolean) = assembleSummaries(
+            species = listOf(insect),
+            memberships = emptyList(),
+            statuses = listOf(
+                EntryStatusRow(insect.id, 1L, 3, null, larvaRecorded = larva, adultRecorded = adult),
+            ),
+        ).single()
+
+        val untagged = summary(larva = false, adult = false)
+        assertTrue(untagged.caught)
+        assertTrue(untagged.recordedInsectStages.isEmpty())
+        assertEquals(setOf(InsectStage.LARVA), summary(larva = true, adult = false).recordedInsectStages)
+        assertEquals(setOf(InsectStage.ADULT), summary(larva = false, adult = true).recordedInsectStages)
+        assertEquals(InsectStage.entries.toSet(), summary(larva = true, adult = true).recordedInsectStages)
     }
 
     @Test

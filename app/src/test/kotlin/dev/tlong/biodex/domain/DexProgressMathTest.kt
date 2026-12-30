@@ -25,6 +25,20 @@ class DexProgressMathTest {
     )
 
     @Test
+    fun `cacti count independently and contribute to collection totals`() {
+        val progress = DexProgressMath.compute(
+            "pacific", "Pacific", listOf(user("pear", TaxClass.CACTUS)),
+            listOf(MembershipRow("pear", "high-desert")), ecosystems,
+        )
+        assertEquals(Meter(1, 1, 1), progress.cacti)
+        assertEquals(progress.cacti, progress.perEcosystem.last().cacti)
+        assertEquals(0, progress.animals.total + progress.fungi.total)
+        assertEquals(1, progress.caughtCount)
+        assertEquals(1, progress.totalSpecies)
+        assertEquals(1, progress.userAddedCount)
+    }
+
+    @Test
     fun `the overall meter counts the user's own species inside the fraction`() {
         val progress = DexProgressMath.compute(
             regionId = "pacific",

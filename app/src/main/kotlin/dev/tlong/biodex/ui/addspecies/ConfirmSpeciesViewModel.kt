@@ -12,15 +12,16 @@ import dev.tlong.biodex.data.net.SpeciesLookupRepository
 import dev.tlong.biodex.data.photo.CaptureRegistrar
 import dev.tlong.biodex.data.repo.AddSpeciesRegistrar
 import dev.tlong.biodex.data.repo.DexRepository
+import dev.tlong.biodex.data.repo.UserSpeciesStore
 import dev.tlong.biodex.domain.Ecosystem
 import dev.tlong.biodex.domain.Kingdom
+import dev.tlong.biodex.domain.SightingMetadata
 import dev.tlong.biodex.domain.SpeciesField
 import dev.tlong.biodex.domain.SpeciesFields
 import dev.tlong.biodex.domain.SpeciesSummary
 import dev.tlong.biodex.domain.TaxClass
 import dev.tlong.biodex.domain.UserSpeciesRecord
 import dev.tlong.biodex.domain.nextUserDexNumber
-import dev.tlong.biodex.domain.normalized
 import dev.tlong.biodex.media.NetworkMonitor
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,6 +45,7 @@ class ConfirmSpeciesViewModel(
     private val lookups: SpeciesLookupRepository,
     private val registrar: AddSpeciesRegistrar,
     private val repository: DexRepository,
+    private val users: UserSpeciesStore,
     private val networkMonitor: NetworkMonitor,
     private val draftId: String,
     /** D78: records the draft's photo once the species exists. */
@@ -95,8 +97,8 @@ class ConfirmSpeciesViewModel(
     private fun start(draft: AddSpeciesDraft) = viewModelScope.launch {
         ecosystems = repository.ecosystems().first()
         held = repository.speciesSummaries().first()
-        nextDexNumber = nextUserDexNumber(repository.maxUserDexNumber())
-        existing = draft.backfillSpeciesId?.let { repository.userSpecies(it) }
+        nextDexNumber = nextUserDexNumber(users.maxUserDexNumber())
+        existing = draft.backfillSpeciesId?.let { users.userSpecies(it) }
         if (draft.isBackfill && existing == null) {
             _uiState.value = ConfirmSpeciesUiState.Missing
             return@launch
@@ -159,14 +161,13 @@ class ConfirmSpeciesViewModel(
     }
 
     /**
-     * M27's mis-resolved-kingdom escape hatch, between the two kingdoms the app keeps (it was
-     * animal↔plant until D59). Switching resets the class to that kingdom's default (11.4)
+     * Switching groups resets the class to the new default (11.4)
      * and locks the **kingdom** only: the class stays open so a later backfill can still fill
      * in a real growth form.
      */
     fun onToggleKingdom() {
         val current = (_uiState.value as? ConfirmSpeciesUiState.Card)?.fields ?: return
-        val kingdom = if (current.kingdom == Kingdom.FUNGUS) Kingdom.ANIMAL else Kingdom.FUNGUS
+        val kingdom = if (current.kingdom != Kingdom.ANIMAL) Kingdom.ANIMAL else Kingdom.FUNGUS
         onEditField(SpeciesField.KINGDOM) {
             it.copy(kingdom = kingdom, taxClass = TaxClass.defaultFor(kingdom))
         }
@@ -185,10 +186,10 @@ class ConfirmSpeciesViewModel(
         publish()
     }
 
-    fun onAccept() {
+    fun onAccept(metadata: SightingMetadata) {
         val draft = draft ?: return
         val card = _uiState.value as? ConfirmSpeciesUiState.Card ?: return
-        if (saving) return
+        if (saving || (draft.photo != null && metadata.rating == null)) return
         saving = true
         publish()
         viewModelScope.launch {
@@ -218,9 +219,8 @@ class ConfirmSpeciesViewModel(
                 captures?.register(
                     created.speciesId,
                     it.uri,
-                    locationLabel = it.place?.label,
-                    placeLat = it.place?.lat,
-                    placeLng = it.place?.lng,
+                    place = it.place,
+                    metadata = metadata,
                 )
             }
             if (result is CaptureRegistrar.RegisterResult.Registered) {
@@ -280,6 +280,7 @@ class ConfirmSpeciesViewModel(
                         lookups = container.speciesLookupRepository,
                         registrar = container.addSpeciesRegistrar,
                         repository = container.dexRepository,
+                        users = container.userSpeciesStore,
                         networkMonitor = container.networkMonitor,
                         captures = container.captureRegistrar,
                         draftId = draftId,

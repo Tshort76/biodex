@@ -1,76 +1,78 @@
-<h1 align="center">BioDex</h1>
+# BioDex
 
-<p align="center">
-  <em>A personal Android app that turns a real-world life list into a Pokédex.</em><br>
-  Every species starts as a silhouette and unlocks when you photograph it yourself.
-</p>
+BioDex is an offline field journal for Android. Take a photo, identify the animal or fungus, and save where and when you saw it. The first sighting brings the species’ sketch into color. Each return visit adds to its history and gives you another chance at a better photo.
 
-<p align="center">
-  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.3-7F52FF?logo=kotlin&logoColor=white">
-  <img alt="Jetpack Compose" src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white">
-  <img alt="minSdk 29" src="https://img.shields.io/badge/minSdk-29-3DDC84?logo=android&logoColor=white">
-  <img alt="Offline first" src="https://img.shields.io/badge/offline--first-no%20backend-0e6e63">
-  <img alt="License MIT" src="https://img.shields.io/badge/code-MIT-informational">
-</p>
+<table>
+<tr>
+<td width="50%" valign="top">
+<a href="docs/screenshots/dex-home.png"><img src="docs/screenshots/dex-home.png" width="260" alt="Dex with a regional selector and a grid of illustrated species"></a><br>
+<sub><b>Explore the Dex.</b> Search your region or filter for species you have yet to see.</sub>
+</td>
+<td width="50%" valign="top">
+<a href="docs/screenshots/species-detail.png"><img src="docs/screenshots/species-detail.png" width="260" alt="Monarch page with a colored sketch, first sighting date and two sightings"></a><br>
+<sub><b>Revisit a species.</b> See your first encounter, browse recent sightings and compare photos.</sub>
+</td>
+</tr>
+</table>
 
-<p align="center">
-  <img src="docs/screenshots/overview.png" alt="Three phone screens (v20, before plants left the dex): the dex grid across three kingdoms, a plant entry with its sourced uses section, and the stats screen" width="900">
-</p>
-<p align="center"><sub>Screens rendered from the project's design board. Every feature shown is built and shipping.</sub></p>
+## Start a collection
+
+Share a photo to BioDex from Google Photos. By default, BioDex opens the photo in **Google Lens**. Copy the species name and press Back. BioDex fills in the name and checks it against your collection so you can review the match before registering.
+
+For manual identification, tap **+** in the Dex or turn off **Settings → Automatically open Google Lens** for shared photos. If you're already on a species page, tap **+** beside **Sightings** to skip identification.
+
+- **Rate the photo** from ½ to 3 stars. BioDex suggests a score on your phone. You choose the final rating. Sort the Dex by **Rating** to see each species’ best score.
+- **Mark a sighting Shiny** for a remarkable encounter, like an albino animal or an exceptional shot. A gold sparkle marks the species at any rating. Use the sliders beside search to find all your Shinies.
+- **Choose a cover** with **⋯** on the species page. Use the sketch, automatically show the highest-rated photo, or pick a specific sighting. The Dex fits the full photo unless you save a closer frame.
+
+See the [sightings guide](docs/SIGHTINGS.md) for identification, framing and photo controls.
+
+## Explore the field guide
+
+| Region | Animals | Non-animals | Total |
+| --- | ---: | ---: | ---: |
+| Pacific USA | 308 | 60 | 368 |
+| Argentina | 273 | 33 | 306 |
+| All regions | 564 | 81 | 645 |
+
+Non-animals include 75 fungi and six cacti across both regions. Choose **All**, **Animals** or **Non-animals** in Filters, then narrow the results by class.
+
+The 29 species in both regions share one sighting history. Switch regions in the header or choose **All regions** to browse the whole collection. You can add species beyond the bundled lists.
+
+The field guide includes 645 illustrations for offline use. Open a species to explore its range, habitat and closest relatives in the catalogue. Tap the bar chart beside **+** for progress by collection, class and ecosystem, plus Shiny counts and photo ratings.
 
 > [!IMPORTANT]
-> **This is intended as a fun activity, and nothing in it should be construed as medical or dietary advice.** Exercise caution and do your own research on plants and animals before engaging with them.
+> Use authoritative sources and expert guidance for safety and edibility decisions.
 
-## The game
+## Keep your collection safe
 
-A dex only works as a game if it can be finished, so BioDex does not ship a taxonomy. It ships curated regions, each a dex of its own. The **Pacific USA BioDex** covers everything west of the Rockies, with 365 species a person can actually go and find: 308 animals (`#001`–`#308`) and 57 fungi (`F001`–`F057`). The **Argentina BioDex** holds 303 species common from Buenos Aires to Patagonia, Mendoza, Salta and Iguazú: 273 animals and 30 fungi. Tap the region pill beside the title to switch between them, or choose **All regions** to see every species at once. A species is one species wherever you find it: the 29 the two dexes share, such as the Great Egret and the Barn Swallow, count as caught in both the moment you catch one in either. Each kingdom has its own meter, because they are played differently: the fungi are a season of forest walks, the animal list is a years-long luck game, and folding them into one percentage would hide both facts. (Plants were a third kingdom until v21; the owner has other apps for them.)
+BioDex has no account or server sync. Your collection lives on your device. Browsing, recording sightings and rating photos work offline. Optional tools such as Google Lens, online species lookup and reference photos use external services.
 
-Every entry carries a world map with the places that species has actually been recorded picked out — the same outline every time, so a bird found across three continents and one found in six squares of California tell you what they are at a glance. An entry will also tell you what it is closest to: the three species in the catalogue nearest it and how many steps through the taxonomy separate them, so a Douglas squirrel is two from a marmot, four from a beaver and six from a jackrabbit. Every species belongs to one or more of its region's real ecosystems — coastal rainforest, oak woodland and chaparral and high desert in the Pacific, the pampas, the Patagonian steppe and the Atlantic forest at Iguazú in Argentina — and each ecosystem carries its own fraction, so the big collection holds several small winnable ones inside it and the grid doubles as a map of where to go next. Anything you photograph that the catalogue lacks becomes your own entry, filled in from GBIF and Wikipedia behind one confirmation, and takes a U-number after the curated lists. It counts: a species you added yourself joins its kingdom's meter on both sides of the fraction, so 120 curated animals plus two of your own reads `2/122`. Finding something the catalogue never knew about is the best kind of catch, and a dex that answered it with `0/120` was arguing with you.
+By default BioDex saves a thumbnail and links to the original in your gallery. Turn on **Settings → Keep a local copy** to store full-size copies of new photos. Before changing phones or uninstalling, [export your collection and check the photo counts](docs/SIGHTINGS.md#photo-access-and-backups).
 
-The first catch of a species is the moment: the silhouette you have been looking at for weeks holds a beat, swells, and resolves into your own photograph as two rings push out through it; the name and number rise in one line at a time; the counter holds its old value and then ticks, with a haptic on the number. It is drawn entirely in the app's own accent — no confetti, no sound, no mascot — because it has to be worth watching on the ninetieth unlock as much as the first. Repeats join the strip without ceremony.
+## Build and install
 
-## Your photos stay yours
-
-BioDex has no backend and no accounts, and it works offline from the first launch. Your photos are never copied out of your gallery. The app holds a reference and a small thumbnail of its own, and that is the point rather than a shortcut — linking is what lets a life list grow for years without the app growing with it. Nothing you photograph ever leaves the phone: there is no identification service behind the app, and the only way out for a photo is the Google Lens share you press yourself.
-
-A reference can go stale — you delete the photo, or Android withdraws the app's permission to read it — and that is an expected state rather than an error. The catch is never undone: the entry keeps its date, the species keeps its tick, and the photo viewer offers to re-link a new picture. On the grid a caught species with no picture to show wears a filled green tick, so it never reads as one you have still to find.
-
-Because the photos are referenced, backups matter more than usual, so the whole collection exports as a single ZIP — catalogue, entries, thumbnails and a full-size copy of every photo that still resolves — and import merges rather than replaces.
-
-<p align="center">
-  <img src="docs/screenshots/flows.png" alt="Three phone screens (v20, before identification was removed): the unlock reveal for a new species, Pl@ntNet candidates to choose from, and the register screen" width="900">
-</p>
-
-## Built the way it says it is
-
-The catalogue is generated and committed, so no build touches the network. It is joined from GBIF, Wikipedia and Wikimedia Commons, and the build enforces its rules rather than trusting the join: an animal entry that resolves to another kingdom fails the build, a fungus can carry no use tag and no edibility claim in any of its text, and a fungal caution is one short sentence or nothing.
-
-The app is one Gradle module with hand-wired singletons and no DI framework; package discipline does the work module boundaries would. Every screen's state is a pure top-level function over the repository's flows, and the ViewModel is that function plus `stateIn` — which is why 447 JVM tests exercise filtering, progress math and screen state with no device and no Room, alongside 44 instrumented tests and 18 Python tests on the catalogue pipeline. Invariants live at the one door into the store: the rule that a plant keeps no photo is enforced in the single registrar that writes entries, not on the screen that collects them.
-
-Room migrations are hand-written with schema export on, and there is no destructive fallback, because this database holds a collection that cannot be re-earned. No API key exists anywhere in the app, and none may: the repository is public and an APK is unpackable, so a compiled-in key is a published key.
-
-Kotlin 2.3, Jetpack Compose, Room, minSdk 29.
-
-## Building it
+BioDex uses Kotlin, Jetpack Compose and Room and runs on Android 10 or later. With JDK 17 and Android SDK 36 [configured](docs/BUILD.md#prerequisites), run these commands from the repository root.
 
 ```bash
-make doctor    # check the toolchain and say what is missing
-make install   # build and install onto an attached phone
-make check     # JVM + catalogue tests, no phone needed
+make doctor    # Check local setup
+make debug     # Build a debug APK
+make check     # Run JVM and Python tests without a phone
 ```
 
-`make` on its own lists every target. **[docs/BUILD.md](docs/BUILD.md)** covers prerequisites, release signing, and sideloading an APK without a toolchain.
+Use [the installation guide](docs/BUILD.md) to install an APK, update a phone over USB or sign a release.
 
-## The documents
+## License and credits
 
-| File | What it holds |
-|---|---|
-| [`DESIGN.md`](DESIGN.md) | Product requirements and decisions, numbered — `M##`, `D##` and friends, cited from the code that implements them |
-| [`ARCHITECTURE.md`](ARCHITECTURE.md) | Technical decisions and their reasoning. §11.8 is what is built today |
-| [`BACKLOG.md`](BACKLOG.md) | What is not started, and what is deliberately never happening |
-| [`CHANGELOG.md`](CHANGELOG.md) | What changed and when, newest first |
-| [`docs/BUILD.md`](docs/BUILD.md) | Setup, signing, sideloading |
+The code is MIT. The bundled catalogue is CC BY-SA 4.0 and uses Wikipedia prose and GBIF data. Commons photo credits appear on each entry. The offline place list is from [GeoNames](https://www.geonames.org/), CC BY 4.0. See [LICENSE](LICENSE) or **Settings → Licenses and attribution**.
 
-## License
+<sub>Demo photo credits · <a href="https://commons.wikimedia.org/wiki/File:Monarch_butterfly_on_flower_insect_danaus_plexippus.jpg">Monarch, Laura Perlick / U.S. Fish and Wildlife Service (public domain)</a> · <a href="https://commons.wikimedia.org/wiki/File:American_coot_in_Prospect_Park_(06152).jpg">American Coot, Rhododendrites (CC BY-SA 4.0, dimmed by the app)</a></sub>
 
-Code is MIT. The bundled catalogue is CC BY-SA 4.0, because it reuses Wikipedia prose, with GBIF (CC BY 4.0) underneath it and per-image Commons credits carried in each entry. The bundled place list — the names the "Where was this?" prompt suggests — is from [GeoNames](https://www.geonames.org/), CC BY 4.0. [`LICENSE`](LICENSE) has the split in full, and the app shows the same thing at *Settings → Licenses and attribution*.
+## Additional Documentation
+
+- [Sightings guide](docs/SIGHTINGS.md) · identify, rate, frame and back up photos
+- [Build guide](docs/BUILD.md) · Android setup, installation and testing
+- [Design and requirements](DESIGN.md) · product decisions
+- [Architecture](ARCHITECTURE.md) · storage, migrations and implementation
+- [Changelog](CHANGELOG.md) · release history
+- [Backlog](BACKLOG.md) · proposed work

@@ -1,6 +1,11 @@
 package dev.tlong.biodex.data.backup
 
+import dev.tlong.biodex.domain.PhotoFraming
 import dev.tlong.biodex.data.photo.PhotoRef
+import dev.tlong.biodex.domain.InsectStage
+import dev.tlong.biodex.domain.PhotoRating
+import dev.tlong.biodex.domain.SightingMetadata
+import dev.tlong.biodex.domain.SightingSex
 import dev.tlong.biodex.domain.SpeciesSource
 import java.io.ByteArrayInputStream
 import java.util.zip.ZipInputStream
@@ -42,7 +47,9 @@ class BackupRoundTripTest {
 
     /** One resolvable gallery photo, one local copy, one revoked reference. */
     private fun exportSide(): Pair<FakeBackupStore, FakeBackupGateway> {
-        val live = capture("live", speciesId = "western-screech-owl")
+        val live = capture("live", speciesId = "western-screech-owl").copy(
+            metadata = SightingMetadata(framing = PhotoFraming(.3f, .6f, 3f)),
+        )
         val copied = capture(
             "copied",
             speciesId = "user-1",
@@ -162,6 +169,10 @@ class BackupRoundTripTest {
         assertTrue(plan.entriesToWrite.first { it.speciesId == "western-screech-owl" }.preferOwnPhoto)
         assertFalse(plan.entriesToWrite.first { it.speciesId == "user-1" }.preferOwnPhoto)
 
+        assertEquals(PhotoFraming(.3f, .6f, 3f),
+            plan.capturesToInsert.first { it.capture.id == "live" }.capture.metadata.framing)
+        assertNull(plan.capturesToInsert.first { it.capture.id == "copied" }.capture.metadata.framing)
+
         // The bytes really landed in the new install's own storage.
         assertEquals("full-live", String(target.ownedFiles.getValue("photos/live.jpg")))
         assertEquals("full-copied", String(target.ownedFiles.getValue("photos/copied.jpg")))
@@ -170,6 +181,85 @@ class BackupRoundTripTest {
         // The capture whose photo was already gone restores as thumbnail-only, with no
         // false claim of a local copy.
         assertNull(plan.capturesToInsert.first { it.capture.id == "broken" }.capture.localCopyPath)
+    }
+
+    @Test
+    fun `a tagged sighting keeps its sex across backup and restore`() = runBlocking {
+        SightingSex.entries.forEach { sex -> assertSexRoundTrip(sex) }
+    }
+
+    private suspend fun assertSexRoundTrip(sex: SightingSex) {
+        val mallard = owl.copy(id = "mallard", commonName = "Mallard")
+        val sighting = capture("mallard-sighting", speciesId = mallard.id).copy(
+            photo = null,
+            metadata = SightingMetadata(sex = sex),
+        )
+        val store = FakeBackupStore(
+            snapshot = BackupSnapshot("pacific", listOf(mallard), emptyList(), listOf(sighting)),
+        )
+        val gateway = FakeBackupGateway()
+        val backup = BackupService(store, gateway).export() as BackupService.ExportResult.Success
+        val fresh = FakeBackupStore(
+            local = LocalSnapshot(speciesSources = mapOf(mallard.id to SpeciesSource.CURATED)),
+        )
+
+        BackupService(fresh, gateway).import(backup.shareUri)
+
+        assertEquals(sex, fresh.applied!!.capturesToInsert.single().capture.sex)
+    }
+
+    @Test
+    fun `optional insect stages survive backup and restore`() = runBlocking {
+        val insect = owl.copy(id = "monarch", commonName = "Monarch", taxClass = "insect")
+        val tagged = capture("caterpillar", speciesId = insect.id).copy(
+            photo = null,
+            metadata = SightingMetadata(insectStage = InsectStage.LARVA),
+        )
+        val adult = tagged.copy(id = "adult", metadata = SightingMetadata(insectStage = InsectStage.ADULT))
+        val untagged = tagged.copy(id = "other-sighting", metadata = SightingMetadata())
+        val store = FakeBackupStore(
+            snapshot = BackupSnapshot("pacific", listOf(insect), emptyList(), listOf(tagged, adult, untagged)),
+        )
+        val gateway = FakeBackupGateway()
+        val backup = BackupService(store, gateway).export() as BackupService.ExportResult.Success
+        val fresh = FakeBackupStore(
+            local = LocalSnapshot(speciesSources = mapOf(insect.id to SpeciesSource.CURATED)),
+        )
+
+        BackupService(fresh, gateway).import(backup.shareUri)
+
+        val restored = fresh.applied!!.capturesToInsert.associate { it.capture.id to it.capture.insectStage }
+        assertEquals(
+            mapOf(tagged.id to InsectStage.LARVA, adult.id to InsectStage.ADULT, untagged.id to null),
+            restored,
+        )
+    }
+
+    @Test
+    fun `ratings keep their half stars and older sightings stay unrated after restore`() = runBlocking {
+        val rated = capture("rated", speciesId = owl.id).copy(
+            photo = null,
+            metadata = SightingMetadata(rating = PhotoRating.from(5), shiny = true),
+        )
+        val unrated = rated.copy(id = "unrated", metadata = SightingMetadata())
+        val store = FakeBackupStore(
+            snapshot = BackupSnapshot("pacific", listOf(owl), emptyList(), listOf(rated, unrated)),
+        )
+        val gateway = FakeBackupGateway()
+        val backup = BackupService(store, gateway).export() as BackupService.ExportResult.Success
+        val fresh = FakeBackupStore(
+            local = LocalSnapshot(speciesSources = mapOf(owl.id to SpeciesSource.CURATED)),
+        )
+
+        BackupService(fresh, gateway).import(backup.shareUri)
+
+        val restored = fresh.applied!!.capturesToInsert
+            .associate { it.capture.id to it.capture.ratingHalfStars }
+        assertEquals(mapOf(rated.id to 5, unrated.id to null), restored)
+        assertEquals(
+            mapOf(rated.id to true, unrated.id to false),
+            fresh.applied!!.capturesToInsert.associate { it.capture.id to it.capture.metadata.shiny },
+        )
     }
 
     @Test

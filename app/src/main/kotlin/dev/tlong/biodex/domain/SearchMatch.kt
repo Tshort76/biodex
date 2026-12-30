@@ -3,8 +3,8 @@ package dev.tlong.biodex.domain
 import java.text.Normalizer
 
 /**
- * The one rule behind every name search in the app (M14, D54): the grid, the Register screen
- * and anything else that filters species by what the user typed.
+ * Shared name normalization and matching (M14, D54, D106). The grid uses [containsWordwise]
+ * for strict filtering; Identify uses [matches] and [rank] for typo-tolerant suggestions.
  *
  * Two steps. First both sides are **folded** — lower-cased, accents stripped, and everything
  * that is not a letter or a digit removed — so "red tailed", "Red-tailed" and "redtailed" are
@@ -80,8 +80,8 @@ object SearchMatch {
 
     /**
      * [nameWithinQuery] within [budget] edits, the first letter held fixed so a match is
-     * anchored. Without [leading] the name may sit anywhere, which is what the grid's filter
-     * wants: the Jumping Spider is still shown for "zebra jumping spider".
+     * anchored. Without [leading] the name may sit anywhere, so Identify can suggest the
+     * Jumping Spider for "zebra jumping spider" without treating it as that species.
      */
     private fun nameWithinQuery(query: String, q: String, n: String, budget: Int, leading: Boolean = false): Boolean {
         if (n.length < 4 || n.length >= q.length) return false

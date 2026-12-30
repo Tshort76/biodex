@@ -46,7 +46,7 @@ import kotlinx.coroutines.flow.combine
 data class PickedPhoto(
     val uri: String,
     val displayName: String? = null,
-    /** D83: shared into the app from another one (Google Photos), usually just after Lens. */
+    /** D83/D127: only incoming image shares are eligible for automatic Lens launch. */
     val shared: Boolean = false,
 )
 

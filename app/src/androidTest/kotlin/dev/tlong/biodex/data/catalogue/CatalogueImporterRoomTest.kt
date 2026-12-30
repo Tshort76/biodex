@@ -1,41 +1,41 @@
 package dev.tlong.biodex.data.catalogue
 
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.withTimeout
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.tlong.biodex.data.db.AppDatabase
-import dev.tlong.biodex.domain.FUNGUS_DEX_NUMBER_BASE
-import dev.tlong.biodex.domain.Kingdom
 import dev.tlong.biodex.data.db.CaptureEntity
 import dev.tlong.biodex.data.db.EntryEntity
 import dev.tlong.biodex.data.db.MetaEntity
 import dev.tlong.biodex.data.repo.DexRepository
+import dev.tlong.biodex.domain.CACTUS_DEX_NUMBER_BASE
+import dev.tlong.biodex.domain.FUNGUS_DEX_NUMBER_BASE
+import dev.tlong.biodex.domain.Kingdom
 import dev.tlong.biodex.domain.SpeciesSource
-import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The importer against real Room, plus the real bundled asset when slice 2's catalogue is
- * present in the APK under test.
- *
- * NOT RUN as of slice 3 — no phone was attached. These execute the first time one is.
- */
 @RunWith(AndroidJUnit4::class)
 class CatalogueImporterRoomTest {
 
+    private val statusReads = AtomicInteger()
+    private val queryScope = CoroutineScope(Dispatchers.IO)
     private lateinit var db: AppDatabase
 
-    /** Assets of the app under test — where slice 2's `catalogue/pacific.json` lives. */
     private val appContext: Context get() = ApplicationProvider.getApplicationContext()
 
     /** Assets of the test APK — where this slice's ten-species fixture lives. */
@@ -44,11 +44,18 @@ class CatalogueImporterRoomTest {
 
     @Before
     fun open() {
-        db = Room.inMemoryDatabaseBuilder(appContext, AppDatabase::class.java).build()
+        db = Room.inMemoryDatabaseBuilder(appContext, AppDatabase::class.java)
+            .setQueryCallback({ sql, _ ->
+                if ("AS bestRatingHalfStars" in sql) statusReads.incrementAndGet()
+            }, { task -> task.run() })
+            .build()
     }
 
     @After
-    fun close() = db.close()
+    fun close() {
+        queryScope.cancel()
+        db.close()
+    }
 
     private fun fixtureImporter() = CatalogueImporter(
         assets = AndroidAssetReader(testContext),
@@ -118,7 +125,7 @@ class CatalogueImporterRoomTest {
     @Test
     fun theRepositoryReportsTheImportedCatalogueThroughItsFlows() = runBlocking {
         fixtureImporter().import()
-        val repository = DexRepository(db)
+        val repository = DexRepository(db, queryScope)
 
         val progress = repository.dexProgress().first()
         assertEquals(10, progress.totalSpecies)
@@ -132,15 +139,29 @@ class CatalogueImporterRoomTest {
         assertTrue(summaries.none { it.caught })
     }
 
-    /**
-     * The slice's on-phone gate, as an assertion: the real bundled catalogue imports to 120
-     * curated species. Skipped rather than failed when slice 2's asset is not in the APK,
-     * so this file is useful before that asset lands.
-     */
+    @Test
+    fun gridProgressAndAdjacentPagesShareOneStatusQuery() = runBlocking {
+        fixtureImporter().import()
+        val repository = DexRepository(db, queryScope)
+        withTimeout(10_000) {
+            val grid = repository.speciesSummaries()
+            grid.launchIn(queryScope)
+            val species = grid.first()
+            assertEquals(species.size, repository.dexProgress().first().totalSpecies)
+            for (row in species.take(3)) {
+                assertEquals(row.id, repository.speciesDetail(row.id).first()?.summary?.id)
+            }
+            assertEquals(1, statusReads.get())
+
+            db.entryDao().upsert(EntryEntity(species.first().id, caughtAt = 100))
+            val updated = grid.first { it.first().caught }
+            assertEquals(100L, updated.first().caughtAt)
+        }
+        Unit
+    }
+
     @Test
     fun theRealBundledCatalogueImportsEveryKingdom() = runBlocking {
-        assumeTrue("assets/$CATALOGUE_ASSET_PATH is not bundled yet", bundledCatalogueExists())
-
         val outcome = CatalogueImporter(AndroidAssetReader(appContext), RoomCatalogueStore(db)).import()
 
         assertTrue("import failed: $outcome", outcome is ImportOutcome.Imported)
@@ -148,10 +169,10 @@ class CatalogueImporterRoomTest {
         assertTrue(species.all { it.source == SpeciesSource.CURATED })
         val animals = species.filter { it.kingdom == Kingdom.ANIMAL }
         val fungi = species.filter { it.kingdom == Kingdom.FUNGUS }
-        // The catalogue grows, so the check is that every species landed in one of the two
-        // kingdoms and each kingdom numbers gaplessly from 1 — not a total that an expansion
-        // would fail on its own success.
-        assertEquals(species.size, animals.size + fungi.size)
+        val cacti = species.filter { it.kingdom == Kingdom.CACTI }
+        assertEquals(species.size, animals.size + fungi.size + cacti.size)
+        assertTrue(cacti.isNotEmpty())
+        assertEquals((1..cacti.size).map { CACTUS_DEX_NUMBER_BASE + it }, cacti.map { it.dexNumber }.sorted())
         assertTrue(animals.isNotEmpty() && fungi.isNotEmpty())
         assertEquals((1..animals.size).toList(), animals.map { it.dexNumber }.sorted())
         // Fungi are stored offset by FUNGUS_DEX_NUMBER_BASE and displayed as F001, F002, ...
@@ -163,16 +184,8 @@ class CatalogueImporterRoomTest {
         // tag. A note is optional and, when present, is a caution and nothing else.
         assertTrue(fungi.all { it.uses.isEmpty() })
         assertTrue(fungi.any { it.usesNote?.contains("Caution:") == true })
-        assertTrue(fungi.all { it.usesNote == null || it.usesNote!!.startsWith("Caution:") })
+        assertTrue(fungi.all { it.usesNote == null || it.usesNote.startsWith("Caution:") })
         assertEquals(7, db.ecosystemDao().ecosystemsOnce("pacific").size)
         assertTrue(db.ecosystemDao().membershipsOnce("pacific").isNotEmpty())
     }
-
-    private fun bundledCatalogueExists(): Boolean =
-        try {
-            appContext.assets.open(CATALOGUE_ASSET_PATH).close()
-            true
-        } catch (e: IOException) {
-            false
-        }
 }

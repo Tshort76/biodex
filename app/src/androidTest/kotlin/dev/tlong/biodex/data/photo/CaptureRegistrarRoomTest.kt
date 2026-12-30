@@ -1,11 +1,22 @@
 package dev.tlong.biodex.data.photo
 
+import dev.tlong.biodex.domain.CoverChoice
+import dev.tlong.biodex.domain.PhotoFraming
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.tlong.biodex.data.backup.ImportPlan
+import dev.tlong.biodex.data.backup.ImportReport
+import dev.tlong.biodex.data.backup.PlannedCapture
+import dev.tlong.biodex.data.backup.RoomBackupStore
 import dev.tlong.biodex.data.db.AppDatabase
 import dev.tlong.biodex.data.db.SpeciesEntity
-import dev.tlong.biodex.data.repo.DexRepository
+import dev.tlong.biodex.domain.Capture
+import dev.tlong.biodex.domain.InsectStage
+import dev.tlong.biodex.domain.Kingdom
+import dev.tlong.biodex.domain.PhotoRating
+import dev.tlong.biodex.domain.SightingMetadata
+import dev.tlong.biodex.domain.SightingSex
 import dev.tlong.biodex.domain.SpeciesSource
 import dev.tlong.biodex.domain.TaxClass
 import kotlinx.coroutines.flow.first
@@ -30,7 +41,7 @@ import org.junit.runner.RunWith
 class CaptureRegistrarRoomTest {
 
     private lateinit var db: AppDatabase
-    private lateinit var repository: DexRepository
+    private lateinit var repository: RoomCaptureStore
     private lateinit var photos: FakeGateway
     private lateinit var registrar: CaptureRegistrar
     private var ids = 0
@@ -42,7 +53,7 @@ class CaptureRegistrarRoomTest {
             ApplicationProvider.getApplicationContext(),
             AppDatabase::class.java,
         ).build()
-        repository = DexRepository(db)
+        repository = RoomCaptureStore(db)
         photos = FakeGateway()
         registrar = CaptureRegistrar(
             store = repository,
@@ -70,15 +81,161 @@ class CaptureRegistrarRoomTest {
     )
 
     @Test
+    fun gallerySpansSpeciesAndDropsUnlinkedPhotos() = runBlocking {
+        val owl = registrar.register("western-screech-owl", "content://1") as CaptureRegistrar.RegisterResult.Registered
+        val heron = registrar.register("great-blue-heron", "content://2") as CaptureRegistrar.RegisterResult.Registered
+        val dao = db.captureDao()
+        dao.upsert(dao.captureOnce(owl.captureId)!!.copy(takenAt = 1))
+        dao.upsert(dao.captureOnce(heron.captureId)!!.copy(takenAt = 2))
+        assertEquals(listOf(heron.captureId, owl.captureId), dao.observePhotos().first().map { it.id })
+        registrar.unlinkPhoto(heron.captureId)
+        assertEquals(owl.captureId, dao.observePhotos().first().single().id)
+    }
+
+    @Test
+    fun unlinkKeepsHistoryButExcludesThePhotoFromBestRating() = runBlocking {
+        val result = registrar.register(
+            "western-screech-owl", "content://1", metadata = SightingMetadata(rating = PhotoRating.from(6)),
+        ) as CaptureRegistrar.RegisterResult.Registered
+        val framing = PhotoFraming(.5f, .4f, 2f)
+        repository.setFraming(result.captureId, framing)
+        assertEquals(framing.encode(), db.entryDao().observeEntryStatuses().first().single().coverFraming)
+        registrar.unlinkPhoto(result.captureId)
+        assertNull(db.captureDao().captureOnce(result.captureId)?.framing)
+        assertEquals(6, db.captureDao().captureOnce(result.captureId)?.ratingHalfStars)
+        assertNull(db.entryDao().observeEntryStatuses().first().single().bestRatingHalfStars)
+    }
+
+    @Test
+    fun editSexOnAnAnimalSightingWithoutACatalogueHint() = runBlocking {
+        val owl = "western-screech-owl"
+        val first = registrar.register(owl, "content://photos/1") as CaptureRegistrar.RegisterResult.Registered
+        val second = registrar.register(owl, "content://photos/2") as CaptureRegistrar.RegisterResult.Registered
+
+        repository.setCaptureSex(first.captureId, SightingSex.MALE)
+        assertEquals("MALE", db.captureDao().captureOnce(first.captureId)?.sex)
+        assertNull(db.captureDao().captureOnce(second.captureId)?.sex)
+
+        repository.setCaptureSex(first.captureId, SightingSex.FEMALE)
+        assertEquals("FEMALE", db.captureDao().captureOnce(first.captureId)?.sex)
+
+        repository.setCaptureSex(first.captureId, SightingSex.PAIR)
+        val paired = db.entryDao().observeEntryStatuses().first().single()
+        assertTrue(paired.maleRecorded && paired.femaleRecorded)
+
+        repository.setCaptureSex(first.captureId, null)
+        val cleared = db.entryDao().observeEntryStatuses().first().single()
+        assertTrue(!cleared.maleRecorded && !cleared.femaleRecorded)
+        assertNull(db.captureDao().captureOnce(first.captureId)?.sex)
+    }
+
+    @Test
+    fun restoreChecksTagsAgainstTheDestinationSpecies() = runBlocking {
+        val owl = "western-screech-owl"
+        val insect = speciesRow("monarch", 22).copy(taxClass = TaxClass.INSECT)
+        val fungus = speciesRow("oyster-mushroom", 23).copy(kingdom = Kingdom.FUNGUS, taxClass = TaxClass.MUSHROOM)
+        db.speciesDao().upsertAll(listOf(insect, fungus))
+        val tags = SightingMetadata(SightingSex.MALE, InsectStage.LARVA)
+        val rows = listOf(owl, insect.id, fungus.id).map { id ->
+            PlannedCapture(
+                Capture(id, id, photo = null, takenAt = 1, createdAt = 1, metadata = tags),
+                thumbEntry = null,
+                photoEntry = null,
+            )
+        }
+        RoomBackupStore(db).applyImport(
+            ImportPlan(emptyList(), emptyMap(), emptyList(), rows, ImportReport()),
+        )
+        assertNull(db.captureDao().captureOnce(owl)?.insectStage)
+        assertEquals("MALE", db.captureDao().captureOnce(owl)?.sex)
+        assertEquals("LARVA", db.captureDao().captureOnce(insect.id)?.insectStage)
+        assertNull(db.captureDao().captureOnce(fungus.id)?.sex)
+        repository.setCaptureSex(fungus.id, SightingSex.FEMALE)
+        assertNull(db.captureDao().captureOnce(fungus.id)?.sex)
+    }
+
+    @Test
     fun firstRegistrationCreatesTheEntryAndTheGridSeesTheThumbnail() = runBlocking {
-        val result = registrar.register("western-screech-owl", "content://photos/1")
-            as CaptureRegistrar.RegisterResult.Registered
+        val result = registrar.register(
+            "western-screech-owl", "content://photos/1",
+            metadata = SightingMetadata(rating = PhotoRating.from(5)),
+        ) as CaptureRegistrar.RegisterResult.Registered
 
         assertTrue(result.isFirst)
         val status = db.entryDao().observeEntryStatuses().first().single()
         assertEquals("western-screech-owl", status.speciesId)
         assertEquals(1, status.captureCount)
         assertEquals(thumbnailRelativePath(result.captureId), status.thumbPath)
+        assertTrue(status.preferOwnPhoto)
+        registrar.setCover(status.speciesId, CoverChoice.Sketch)
+        val sketch = db.entryDao().observeEntryStatuses().first().single()
+        assertEquals(status.copy(preferOwnPhoto = false), sketch)
+    }
+
+    @Test
+    fun framingFollowsTheSelectedThumbnail() = runBlocking {
+        val owl = "western-screech-owl"
+        val framing = PhotoFraming(.4f, .6f, 3f)
+        val best = registrar.register(owl, "content://photos/1",
+            metadata = SightingMetadata(rating = PhotoRating.from(6), framing = framing))
+            as CaptureRegistrar.RegisterResult.Registered
+        val other = registrar.register(owl, "content://photos/2") as CaptureRegistrar.RegisterResult.Registered
+        suspend fun cover() = db.entryDao().observeEntryStatuses().first().single()
+        assertEquals(framing.encode(), cover().coverFraming)
+        registrar.setCover(owl, CoverChoice.Sketch)
+        registrar.setCover(owl, CoverChoice.Sighting(other.captureId))
+        assertTrue(cover().preferOwnPhoto)
+        assertEquals(other.captureId, cover().coverCaptureId)
+        assertNull(cover().coverFraming)
+        registrar.setCover(owl, CoverChoice.HighestRated)
+        assertNull(cover().coverCaptureId)
+        assertEquals(framing.encode(), cover().coverFraming)
+        repository.setFraming(best.captureId, null)
+        assertNull(cover().coverFraming)
+    }
+
+    @Test
+    fun bestRatingComesFromTheHighestRemainingSighting() = runBlocking {
+        val owl = "western-screech-owl"
+        val first = registrar.register(owl, "content://photos/1", metadata = SightingMetadata(rating = PhotoRating.from(5)))
+            as CaptureRegistrar.RegisterResult.Registered
+        registrar.register(owl, "content://photos/2", metadata = SightingMetadata(rating = PhotoRating.from(2)))
+        registrar.register(owl, "content://photos/legacy")
+
+        assertEquals(5, db.entryDao().observeEntryStatuses().first().single().bestRatingHalfStars)
+        assertEquals(5, db.captureDao().captureOnce(first.captureId)?.ratingHalfStars)
+
+        registrar.deleteCapture(first.captureId)
+
+        val status = db.entryDao().observeEntryStatuses().first().single()
+        assertEquals(2, status.bestRatingHalfStars)
+        assertEquals(2, status.captureCount)
+    }
+
+    @Test
+    fun ratingAnExistingPhotoUpdatesItsSpeciesBestWithoutAddingASighting() = runBlocking {
+        val owl = "western-screech-owl"
+        val existing = registrar.register(owl, "content://photos/legacy")
+            as CaptureRegistrar.RegisterResult.Registered
+        val second = registrar.register(owl, "content://photos/2", metadata = SightingMetadata(rating = PhotoRating.from(4)))
+            as CaptureRegistrar.RegisterResult.Registered
+        val original = db.captureDao().captureOnce(existing.captureId)!!
+
+        repository.setCaptureRating(existing.captureId, checkNotNull(PhotoRating.from(5)))
+
+        assertEquals(original.copy(ratingHalfStars = 5), db.captureDao().captureOnce(existing.captureId))
+        assertEquals(5, db.entryDao().observeEntryStatuses().first().single().bestRatingHalfStars)
+
+        repository.setCaptureRating(existing.captureId, checkNotNull(PhotoRating.from(3)))
+
+        val status = db.entryDao().observeEntryStatuses().first().single()
+        assertEquals(4, status.bestRatingHalfStars)
+        assertEquals(thumbnailRelativePath(second.captureId), status.thumbPath)
+        registrar.setCover(owl, CoverChoice.Sighting(existing.captureId))
+        assertEquals(original.thumbPath, db.entryDao().observeEntryStatuses().first().single().thumbPath)
+        assertEquals(listOf(3, 4), db.captureDao().observeRatedPhotos().first().map { it.halfStars }.sorted())
+        assertEquals(2, status.captureCount)
+        assertEquals(original.takenAt, status.caughtAt)
     }
 
     @Test
@@ -88,7 +245,7 @@ class CaptureRegistrarRoomTest {
         clock = 2_000L
         val second = (registrar.register("western-screech-owl", "content://photos/2")
             as CaptureRegistrar.RegisterResult.Registered).captureId
-        registrar.setFavorite("western-screech-owl", first)
+        registrar.setCover("western-screech-owl", CoverChoice.Sighting(first))
 
         registrar.deleteCapture(first)
 

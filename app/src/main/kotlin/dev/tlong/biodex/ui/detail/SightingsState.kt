@@ -1,6 +1,9 @@
 package dev.tlong.biodex.ui.detail
 
+import dev.tlong.biodex.domain.InsectStage
 import dev.tlong.biodex.domain.Capture
+import dev.tlong.biodex.domain.PhotoFraming
+import dev.tlong.biodex.domain.SightingSex
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -19,22 +22,39 @@ data class SightingRow(
     val whenText: String,
     /** The typed or geocoded label, else the coordinates, else null for "place unknown". */
     val whereText: String?,
-    val hasPhoto: Boolean,
-)
+    val thumbPath: String?,
+    val framing: PhotoFraming?,
+    val sex: SightingSex? = null,
+    val insectStage: InsectStage? = null,
+    val ratingHalfStars: Int? = null,
+    val shiny: Boolean = false,
+    val originalUri: String? = null,
+) {
+    val hasPhoto get() = thumbPath != null
+}
 
 private val whenFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy · h:mm a")
+
+internal fun capturesInSightingOrder(captures: List<Capture>): List<Capture> =
+    captures.sortedByDescending { it.takenAt }
 
 fun sightingRows(
     captures: List<Capture>,
     zone: ZoneId = ZoneId.systemDefault(),
     locale: Locale = Locale.getDefault(),
 ): List<SightingRow> =
-    captures.sortedByDescending { it.takenAt }.map { capture ->
+    capturesInSightingOrder(captures).map { capture ->
         SightingRow(
             captureId = capture.id,
             whenText = formatSightingTime(capture.takenAt, zone, locale),
             whereText = sightingPlace(capture),
-            hasPhoto = capture.thumbPath != null,
+            thumbPath = capture.thumbPath,
+            framing = capture.metadata.framing,
+            sex = capture.sex,
+            insectStage = capture.insectStage,
+            ratingHalfStars = capture.ratingHalfStars,
+            shiny = capture.metadata.shiny,
+            originalUri = capture.photoUri?.takeIf { it.startsWith("content://") },
         )
     }
 

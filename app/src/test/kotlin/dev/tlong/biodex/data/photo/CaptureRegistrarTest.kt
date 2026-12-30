@@ -1,6 +1,12 @@
 package dev.tlong.biodex.data.photo
 
+import dev.tlong.biodex.domain.CoverChoice
+import dev.tlong.biodex.domain.SightingMetadata
+import dev.tlong.biodex.domain.PhotoRating
 import dev.tlong.biodex.domain.Capture
+import dev.tlong.biodex.domain.Coordinates
+import dev.tlong.biodex.domain.PhotoReference
+import dev.tlong.biodex.domain.PlaceAnswer
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,6 +36,78 @@ class CaptureRegistrarTest {
     // -- Registration --------------------------------------------------------
 
     @Test
+    fun firstSightingSetsCoverDefaultFromTheSavedRating() = runBlocking {
+        suspend fun add(species: String, halfStars: Int?) = registrar.register(
+            species, "content://photos/$species/$halfStars",
+            metadata = SightingMetadata(rating = PhotoRating.from(halfStars)),
+        ) as CaptureRegistrar.RegisterResult.Registered
+
+        add("owl", 3)
+        add("owl", 6)
+        assertFalse(store.entryOnce("owl")!!.preferOwnPhoto)
+
+        add("crow", 4)
+        assertTrue(store.entryOnce("crow")!!.preferOwnPhoto)
+        val best = add("crow", 6)
+        assertEquals(thumbnailRelativePath(best.captureId), store.renderedThumbPath("crow"))
+
+        add("heron", null)
+        assertFalse(store.entryOnce("heron")!!.preferOwnPhoto)
+    }
+
+    @Test
+    fun newRecordsPromoteTheBestPhotoUnlessPinned() = runBlocking {
+        suspend fun add(id: Int, stars: Int) = registrar.register(
+            "owl", "content://photos/$id", metadata = SightingMetadata(rating = PhotoRating.from(stars)),
+        ) as CaptureRegistrar.RegisterResult.Registered
+        val first = add(1, 2)
+        assertNull(first.personalBest)
+        val second = add(2, 5)
+        assertEquals(5, second.personalBest)
+        assertEquals(thumbnailRelativePath(second.captureId), store.renderedThumbPath("owl"))
+        registrar.setCover("owl", CoverChoice.Sighting(first.captureId))
+        assertNull(add(3, 5).personalBest)
+        assertEquals(6, add(4, 6).personalBest)
+        assertEquals(thumbnailRelativePath(first.captureId), store.renderedThumbPath("owl"))
+    }
+
+    @Test
+    fun coverChoiceReplacesThePreviousModeAndRejectsForeignOrMissingSightings() = runBlocking {
+        suspend fun add(species: String) = registrar.register(species, "content://photos/$species")
+            as CaptureRegistrar.RegisterResult.Registered
+        val owl = add("owl")
+        val other = add("crow")
+        registrar.setCover("owl", CoverChoice.Sketch)
+        assertFalse(store.entryOnce("owl")!!.preferOwnPhoto)
+        registrar.setCover("owl", CoverChoice.Sighting(owl.captureId))
+        registrar.setCover("owl", CoverChoice.Sighting(other.captureId))
+        registrar.setCover("owl", CoverChoice.Sighting("gone"))
+        assertEquals(owl.captureId, store.entryOnce("owl")!!.favoriteCaptureId)
+        assertTrue(store.entryOnce("owl")!!.preferOwnPhoto)
+        registrar.setCover("owl", CoverChoice.HighestRated)
+        assertNull(store.entryOnce("owl")!!.favoriteCaptureId)
+        assertTrue(store.entryOnce("owl")!!.preferOwnPhoto)
+    }
+
+    @Test
+    fun blockingPhotoWorkLeavesTheCallingThread() = runBlocking {
+        val caller = Thread.currentThread()
+        val gateway = object : PhotoGateway by FakePhotoGateway() {
+            override fun readExif(uri: String): ExifFacts {
+                assertTrue(Thread.currentThread() !== caller)
+                return ExifFacts(lat = 0.0, lng = 0.0)
+            }
+
+            override fun writeThumbnail(captureId: String, uri: String): String {
+                assertTrue(Thread.currentThread() !== caller)
+                return thumbnailRelativePath(captureId)
+            }
+        }
+        val result = CaptureRegistrar(store, gateway).register("owl", "content://1")
+        assertTrue(result is CaptureRegistrar.RegisterResult.Registered)
+    }
+
+    @Test
     fun `the typed place wins, GPS is named only when nothing was typed (D56)`() = runBlocking {
         var asked = 0
         val naming = CaptureRegistrar(
@@ -41,7 +119,7 @@ class CaptureRegistrarTest {
         )
         photos.exif = ExifFacts(takenAt = 42L, lat = 38.07, lng = -122.8)
 
-        val typed = naming.register("owl", "content://photos/1", locationLabel = "Bear Valley")
+        val typed = naming.register("owl", "content://photos/1", place = PlaceAnswer("Bear Valley"))
             as CaptureRegistrar.RegisterResult.Registered
         assertEquals("Bear Valley", store.captures.getValue(typed.captureId).locationLabel)
         assertEquals("the geocoder is not consulted over the user's words", 0, asked)
@@ -52,7 +130,7 @@ class CaptureRegistrarTest {
         assertEquals(38.07, store.captures.getValue(named.captureId).lat!!, 0.0001)
 
         photos.exif = ExifFacts.None
-        val bare = naming.register("owl", "content://photos/3", locationLabel = "Bear Valley")
+        val bare = naming.register("owl", "content://photos/3", place = PlaceAnswer("Bear Valley"))
             as CaptureRegistrar.RegisterResult.Registered
         assertEquals("Bear Valley", store.captures.getValue(bare.captureId).locationLabel)
         assertEquals("no coordinates, nothing to name", 1, asked)
@@ -71,7 +149,7 @@ class CaptureRegistrarTest {
         // A blank label is no label.
         assertEquals(
             CaptureRegistrar.RegisterResult.PlaceMissing,
-            registrar.register("owl", "content://photos/1", locationLabel = "  "),
+            registrar.register("owl", "content://photos/1", place = PlaceAnswer("  ")),
         )
         // Coordinates alone are a place: no geocoder is required for the row to be written.
         photos.exif = ExifFacts(lat = 44.0, lng = -121.3)
@@ -106,14 +184,15 @@ class CaptureRegistrarTest {
         }
 
     @Test
-    fun `the first capture unlocks the species and becomes its favorite`() = runBlocking {
-        val result = registrar.register("owl", "content://photos/1")
+    fun `the first capture unlocks the species in automatic photo mode`() = runBlocking {
+        val result = registrar.register("owl", "content://photos/1", metadata = SightingMetadata(rating = PhotoRating.from(1)))
 
         result as CaptureRegistrar.RegisterResult.Registered
-        assertTrue("first capture must trigger the reveal", result.isFirst)
+        assertTrue("even a half-star photo must trigger the first reveal", result.isFirst)
+        assertEquals(1, store.captures.getValue(result.captureId).ratingHalfStars)
         val entry = store.entries.getValue("owl")
         assertEquals(1_000L, entry.caughtAt)
-        assertEquals(result.captureId, entry.favoriteCaptureId)
+        assertNull(entry.favoriteCaptureId)
         assertEquals(thumbnailRelativePath(result.captureId), store.renderedThumbPath("owl"))
     }
 
@@ -182,7 +261,7 @@ class CaptureRegistrarTest {
 
             photos.exif = ExifFacts.None
             clock = 7_777L
-            val without = registrar.register("frog", "content://photos/2", locationLabel = "Pond")
+            val without = registrar.register("frog", "content://photos/2", place = PlaceAnswer("Pond"))
                 as CaptureRegistrar.RegisterResult.Registered
             assertEquals(7_777L, store.captures.getValue(without.captureId).takenAt)
             assertNull(store.captures.getValue(without.captureId).lat)
@@ -195,7 +274,7 @@ class CaptureRegistrarTest {
             photos.exif = ExifFacts(takenAt = 42L, lat = 44.0, lng = -121.3)
             val located = registrar.register(
                 "owl", "content://photos/1",
-                locationLabel = "Bend, Oregon", placeLat = 44.0582, placeLng = -121.3153,
+                place = PlaceAnswer("Bend, Oregon", 44.0582, -121.3153),
             ) as CaptureRegistrar.RegisterResult.Registered
             val kept = store.captures.getValue(located.captureId)
             assertEquals("photo GPS is never overwritten", 44.0, kept.lat!!, 0.0)
@@ -205,18 +284,18 @@ class CaptureRegistrarTest {
             photos.exif = ExifFacts.None
             val stripped = registrar.register(
                 "owl", "content://photos/2",
-                locationLabel = "Bear Valley, California", placeLat = 38.4665, placeLng = -120.0441,
+                place = PlaceAnswer("Bear Valley, California", 38.4665, -120.0441),
             ) as CaptureRegistrar.RegisterResult.Registered
             val filled = store.captures.getValue(stripped.captureId)
             assertEquals("a photo with no GPS takes the place's point", 38.4665, filled.lat!!, 0.0)
             assertEquals(-120.0441, filled.lng!!, 0.0)
 
             val halfAPoint = registrar.register(
-                "owl", "content://photos/3", locationLabel = "Somewhere", placeLat = 38.0,
+                "owl", "content://photos/3", place = PlaceAnswer("Somewhere", 38.0),
             ) as CaptureRegistrar.RegisterResult.Registered
             assertNull("half a coordinate is no coordinate", store.captures.getValue(halfAPoint.captureId).lat)
 
-            val ownWords = registrar.register("owl", "content://photos/4", locationLabel = "The back garden")
+            val ownWords = registrar.register("owl", "content://photos/4", place = PlaceAnswer("The back garden"))
                 as CaptureRegistrar.RegisterResult.Registered
             assertNull("free text carries no point", store.captures.getValue(ownWords.captureId).lat)
         }
@@ -278,7 +357,7 @@ class CaptureRegistrarTest {
         clock = 2_000L
         val second = (registrar.register("owl", "content://photos/2")
             as CaptureRegistrar.RegisterResult.Registered).captureId
-        registrar.setFavorite("owl", first)
+        registrar.setCover("owl", CoverChoice.Sighting(first))
 
         registrar.deleteCapture(first)
 
@@ -299,7 +378,7 @@ class CaptureRegistrarTest {
             as CaptureRegistrar.RegisterResult.Registered).captureId
         val second = (registrar.register("owl", "content://photos/2")
             as CaptureRegistrar.RegisterResult.Registered).captureId
-        registrar.setFavorite("owl", second)
+        registrar.setCover("owl", CoverChoice.Sighting(second))
 
         registrar.deleteCapture(first)
 
@@ -354,10 +433,10 @@ class CaptureRegistrarTest {
     @Test
     fun `re-linking fills a place the sighting never had (D67)`() = runBlocking {
         photos.exif = ExifFacts.None
-        val r = registrar.register("owl", "content://photos/old", locationLabel = null)
+        val r = registrar.register("owl", "content://photos/old")
         // The door refuses a placeless registration now, so seed the row the old way.
         assertEquals(CaptureRegistrar.RegisterResult.PlaceMissing, r)
-        val placed = registrar.register("owl", "content://photos/old", locationLabel = "Typed")
+        val placed = registrar.register("owl", "content://photos/old", place = PlaceAnswer("Typed"))
             as CaptureRegistrar.RegisterResult.Registered
         store.captures[placed.captureId] = store.captures.getValue(placed.captureId).copy(locationLabel = null)
 
@@ -372,8 +451,8 @@ class CaptureRegistrarTest {
     @Test
     fun `the re-link's place plan is pure about what it writes (D67)`() {
         fun row(label: String? = null, lat: Double? = null) = Capture(
-            id = "a", speciesId = "owl", photoUri = "content://p/a", thumbPath = "thumbnails/a.jpg",
-            takenAt = 1L, lat = lat, lng = lat?.let { -122.0 }, locationLabel = label, createdAt = 1L,
+            id = "a", speciesId = "owl", photo = PhotoReference("content://p/a", "thumbnails/a.jpg"),
+            takenAt = 1L, coordinates = Coordinates.from(lat, -122.0), locationLabel = label, createdAt = 1L,
         )
         val facts = ExifFacts(lat = 1.0, lng = 2.0)
         assertNull("already placed", planPlaceBackfill(row(lat = 5.0), facts, "x"))
@@ -453,7 +532,7 @@ class CaptureRegistrarTest {
     }
 
     @Test
-    fun `unlinking the favourite lets the tile fall through to another photo`() = runBlocking {
+    fun `unlinking the chosen cover lets the tile fall through to another photo`() = runBlocking {
         val first = registrar.register("owl", "content://photos/1")
             as CaptureRegistrar.RegisterResult.Registered
         clock = 2_000L
@@ -461,10 +540,14 @@ class CaptureRegistrarTest {
             as CaptureRegistrar.RegisterResult.Registered
         assertEquals(thumbnailRelativePath(first.captureId), store.renderedThumbPath("owl"))
 
+        registrar.setCover("owl", CoverChoice.Sighting(first.captureId))
         registrar.unlinkPhoto(first.captureId)
+        assertNull(store.entryOnce("owl")!!.favoriteCaptureId)
+        registrar.setCover("owl", CoverChoice.Sighting(first.captureId))
+        assertNull(store.entryOnce("owl")!!.favoriteCaptureId)
 
         assertEquals(
-            "the DAO's COALESCE skips the photoless favourite",
+            "automatic selection skips the unlinked photo",
             thumbnailRelativePath(second.captureId),
             store.renderedThumbPath("owl"),
         )

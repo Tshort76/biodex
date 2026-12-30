@@ -8,7 +8,7 @@ package dev.tlong.biodex.domain
  *  - A user-added species counts in its kingdom's fraction like a catalogue one: in the
  *    denominator from the moment it is added, and in the numerator once it is caught. A dex
  *    of 120 animals plus two of the user's own, both caught, reads `2/122` (D29, D70).
- *  - Kingdoms are still never blended into one fraction (D13).
+ *  - D134 combines the fungal and cactus counts at display time.
  *  - [Meter.userAdded] survives as the count of how many of those caught species are the
  *    user's own. It is now a breakdown of the numerator rather than an addendum beside it.
  *  - A species belonging to several ecosystems counts in each of them, so ecosystem
@@ -89,6 +89,7 @@ object DexProgressMath {
             EcosystemProgress(
                 ecosystem = ecosystem,
                 animals = kingdomMeter(Kingdom.ANIMAL),
+                cacti = kingdomMeter(Kingdom.CACTI),
                 fungi = kingdomMeter(Kingdom.FUNGUS),
             )
         }
@@ -102,6 +103,7 @@ object DexProgressMath {
             // Defaulted rather than required, so a caller that predates the third kingdom
             // still compiles — which is exactly why this was missed: the Stats screen read
             // a fungi meter that nothing ever filled, and rendered nothing, silently.
+            cacti = meterFor(Kingdom.CACTI),
             fungi = meterFor(Kingdom.FUNGUS),
         )
     }

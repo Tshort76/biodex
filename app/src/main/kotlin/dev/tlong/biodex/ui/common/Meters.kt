@@ -51,18 +51,18 @@ fun EcosystemMeter(
 
 /**
  * `.brow.eco.two` — one ecosystem, both kingdoms. Two thin stacked bars in the kingdom
- * identity colours (animal `accent`, fungus `warn`, the same pair the class bars use) and
+ * identity colours (animal `accent`, non-animal `warn`, the same pair the class bars use) and
  * one value cell reading `12/24 · 1/9`.
  *
  * The two kingdoms are never blended into one bar, here least of all: an ecosystem row is
  * the answer to "what is left to find here", and 12 of 24 animals is a different errand
- * from 1 of 9 fungi (D13).
+ * from 1 of 9 non-animals (D13).
  */
 @Composable
 fun EcosystemMeterPair(
     label: String,
     animals: Meter,
-    fungi: Meter,
+    nonAnimals: Meter,
     modifier: Modifier = Modifier,
 ) {
     val colors = DexTheme.colors
@@ -90,14 +90,14 @@ fun EcosystemMeterPair(
                 modifier = Modifier.fillMaxWidth(),
             )
             MeterBar(
-                fraction = fungi.fraction,
+                fraction = nonAnimals.fraction,
                 fill = colors.warn,
                 height = 5,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         Text(
-            text = "${animals.caught}/${animals.total} · ${fungi.caught}/${fungi.total}",
+            text = "${animals.caught}/${animals.total} · ${nonAnimals.caught}/${nonAnimals.total}",
             style = MaterialTheme.typography.labelSmall.copy(
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,

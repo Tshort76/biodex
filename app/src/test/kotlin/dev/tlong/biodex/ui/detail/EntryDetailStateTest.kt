@@ -1,11 +1,12 @@
 package dev.tlong.biodex.ui.detail
 
-import dev.tlong.biodex.domain.Kingdom
-import dev.tlong.biodex.domain.SpeciesUse
 import dev.tlong.biodex.domain.Ecosystem
+import dev.tlong.biodex.domain.Kingdom
+import dev.tlong.biodex.domain.PhotoReference
 import dev.tlong.biodex.domain.SpeciesDetail
 import dev.tlong.biodex.domain.SpeciesSource
 import dev.tlong.biodex.domain.SpeciesSummary
+import dev.tlong.biodex.domain.SpeciesUse
 import dev.tlong.biodex.domain.TaxClass
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -77,8 +78,7 @@ class EntryDetailStateTest {
         val capture = dev.tlong.biodex.domain.Capture(
             id = "cap-1",
             speciesId = "western-screech-owl",
-            photoUri = "content://media/1",
-            thumbPath = "thumbnails/cap-1.jpg",
+            photo = PhotoReference("content://media/1", "thumbnails/cap-1.jpg"),
             takenAt = 1L,
             createdAt = 1L,
         )
@@ -103,7 +103,7 @@ class EntryDetailStateTest {
     }
 
     @Test
-    fun `a fungus's reveal counts the fungi meter, not both lists added together`() {
+    fun `a fungus reveal includes cacti in the non-animal meter`() {
         val agaric = detail(listOf("coastal-rainforest")).let {
             it.copy(
                 summary = it.summary.copy(
@@ -122,12 +122,12 @@ class EntryDetailStateTest {
                 perClass = emptyList(),
                 perEcosystem = emptyList(),
                 fungi = dev.tlong.biodex.domain.Meter(caught = 4, total = 30),
+                cacti = dev.tlong.biodex.domain.Meter(caught = 1, total = 3),
             ),
         )
 
-        // S10: "4 / 30 fungi". 51 / 254 would be a number the user never sees anywhere else.
-        assertEquals(4, s.caughtCount)
-        assertEquals(30, s.totalCount)
+        assertEquals(5, s.caughtCount)
+        assertEquals(33, s.totalCount)
     }
 
     @Test

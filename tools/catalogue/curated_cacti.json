@@ -1,0 +1,28 @@
+{
+  "species": [
+    {
+      "dexNumber": 1,
+      "commonName": "Beavertail Cactus",
+      "scientificName": "Opuntia basilaris",
+      "ecosystemIds": ["high-desert"],
+      "habitatText": "Look along gravelly washes and open slopes in the Mojave Desert.",
+      "description": "Broad, flattened blue-green pads form a low spreading clump. Vivid pink flowers open along the pad edges."
+    },
+    {
+      "dexNumber": 2,
+      "commonName": "Silver Cholla",
+      "scientificName": "Cylindropuntia echinocarpa",
+      "ecosystemIds": ["high-desert"],
+      "habitatText": "Open desert flats and dry, rocky hillsides in southeastern California.",
+      "description": "Short cylindrical joints branch into a loose shrub. Dense pale spines give the branches a silvery outline."
+    },
+    {
+      "dexNumber": 3,
+      "commonName": "Cottontop Cactus",
+      "scientificName": "Echinocactus polycephalus",
+      "ecosystemIds": ["high-desert"],
+      "habitatText": "Rocky desert slopes and gravel fans in the Mojave Desert.",
+      "description": "Clusters of ribbed barrels carry thick reddish spines. Pale wool gathers around the yellow flowers at the crown."
+    }
+  ]
+}

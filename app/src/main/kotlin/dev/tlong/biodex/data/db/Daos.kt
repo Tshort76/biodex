@@ -9,17 +9,8 @@ import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Every DAO read is a `Flow`, every write is `suspend` (ARCHITECTURE.md 3.1).
- *
- * The grid's cell state is assembled from three small flows rather than one wide join:
- * species rows, ecosystem membership rows, and one [EntryStatusRow] per caught species.
- * At 120-plus rows the combine is free, and it keeps the assembly a pure function the JVM
- * tests can reach — the same reasoning section 6.2 uses for search and filters.
- */
-
-/**
  * Everything the grid needs to know about a caught species, derived rather than stored:
- * the capture count and the thumbnail of the favorite capture (falling back to the earliest
+ * the capture count and the thumbnail of the favorite capture (falling back to the highest-rated
  * capture that still has one, per S04 — a photoless sighting, D61, is skipped, so unlinking
  * the favourite's photo does not blank a tile another photo could fill).
  */
@@ -30,6 +21,14 @@ data class EntryStatusRow(
     val thumbPath: String?,
     /** M46. */
     val preferOwnPhoto: Boolean = false,
+    val maleRecorded: Boolean = false,
+    val femaleRecorded: Boolean = false,
+    val larvaRecorded: Boolean = false,
+    val adultRecorded: Boolean = false,
+    val bestRatingHalfStars: Int? = null,
+    val coverFraming: String? = null,
+    val coverCaptureId: String? = null,
+    val shinyCount: Int = 0,
 )
 
 
@@ -162,16 +161,24 @@ interface EntryDao {
         SELECT e.speciesId AS speciesId,
                e.caughtAt AS caughtAt,
                e.preferOwnPhoto AS preferOwnPhoto,
+               (SELECT COUNT(*) FROM captures c WHERE c.speciesId = e.speciesId AND c.shiny = 1) AS shinyCount,
                (SELECT COUNT(*) FROM captures c WHERE c.speciesId = e.speciesId) AS captureCount,
-               COALESCE(
-                   (SELECT cf.thumbPath FROM captures cf
-                      WHERE cf.id = e.favoriteCaptureId AND cf.speciesId = e.speciesId),
-                   (SELECT c2.thumbPath FROM captures c2
-                      WHERE c2.speciesId = e.speciesId AND c2.thumbPath IS NOT NULL
-                      ORDER BY c2.createdAt ASC
-                      LIMIT 1)
-               ) AS thumbPath
+               EXISTS(SELECT 1 FROM captures c WHERE c.speciesId = e.speciesId AND c.sex IN ('MALE', 'PAIR')) AS maleRecorded,
+               EXISTS(SELECT 1 FROM captures c WHERE c.speciesId = e.speciesId AND c.sex IN ('FEMALE', 'PAIR')) AS femaleRecorded,
+               EXISTS(SELECT 1 FROM captures c WHERE c.speciesId = e.speciesId AND c.insectStage = 'LARVA') AS larvaRecorded,
+               EXISTS(SELECT 1 FROM captures c WHERE c.speciesId = e.speciesId AND c.insectStage = 'ADULT') AS adultRecorded,
+               (SELECT MAX(c.ratingHalfStars) FROM captures c
+                  WHERE c.speciesId = e.speciesId AND c.photoUri IS NOT NULL) AS bestRatingHalfStars,
+               CASE WHEN cover.id = e.favoriteCaptureId THEN cover.id END AS coverCaptureId,
+               cover.thumbPath AS thumbPath, cover.framing AS coverFraming
         FROM entries e
+        LEFT JOIN captures cover ON cover.id = COALESCE(
+            (SELECT cf.id FROM captures cf
+             WHERE cf.id = e.favoriteCaptureId AND cf.speciesId = e.speciesId AND cf.thumbPath IS NOT NULL),
+            (SELECT c2.id FROM captures c2
+             WHERE c2.speciesId = e.speciesId AND c2.thumbPath IS NOT NULL
+             ORDER BY c2.ratingHalfStars DESC, c2.createdAt ASC, c2.id ASC LIMIT 1)
+        )
         """,
     )
     fun observeEntryStatuses(): Flow<List<EntryStatusRow>>
@@ -204,19 +211,39 @@ interface EntryDao {
     @Query(SYNC_CAUGHT_AT_SQL)
     suspend fun syncAllCaughtAt()
 
-    @Query("UPDATE entries SET favoriteCaptureId = :captureId WHERE speciesId = :speciesId")
-    suspend fun setFavoriteCapture(speciesId: String, captureId: String?)
+    @Query("UPDATE entries SET favoriteCaptureId = NULL WHERE favoriteCaptureId = :captureId")
+    suspend fun clearCoverIfSelected(captureId: String)
 
-    /** M46: which picture leads for this species. */
-    @Query("UPDATE entries SET preferOwnPhoto = :preferOwnPhoto WHERE speciesId = :speciesId")
-    suspend fun setPreferOwnPhoto(speciesId: String, preferOwnPhoto: Boolean)
+    /** Keep the legacy column name for existing databases and archives. */
+    @Query("""
+        UPDATE entries SET preferOwnPhoto = :preferOwnPhoto, favoriteCaptureId = :captureId
+        WHERE speciesId = :speciesId AND (:captureId IS NULL OR EXISTS (
+            SELECT 1 FROM captures WHERE id = :captureId AND speciesId = :speciesId AND thumbPath IS NOT NULL
+        ))
+    """)
+    suspend fun setCover(speciesId: String, preferOwnPhoto: Boolean, captureId: String?)
 }
 
 @Dao
 interface CaptureDao {
+    @Query("UPDATE captures SET shiny = :shiny WHERE id = :captureId")
+    suspend fun setShiny(captureId: String, shiny: Boolean)
+
+    @Query(
+        """
+        SELECT speciesId, ratingHalfStars AS halfStars FROM captures
+        WHERE photoUri IS NOT NULL AND ratingHalfStars BETWEEN 1 AND 6
+        ORDER BY createdAt, id
+        """,
+    )
+    fun observeRatedPhotos(): Flow<List<dev.tlong.biodex.domain.RatedPhoto>>
+
 
     @Query("SELECT * FROM captures WHERE speciesId = :speciesId ORDER BY createdAt DESC")
     fun observeCaptures(speciesId: String): Flow<List<CaptureEntity>>
+
+    @Query("SELECT * FROM captures WHERE photoUri IS NOT NULL ORDER BY takenAt DESC, id")
+    fun observePhotos(): Flow<List<CaptureEntity>>
 
     @Query("SELECT * FROM captures WHERE id = :captureId")
     fun observeCapture(captureId: String): Flow<CaptureEntity?>
@@ -235,6 +262,33 @@ interface CaptureDao {
     @Query("SELECT COUNT(*) FROM captures WHERE photoUri = :photoUri")
     suspend fun countForUri(photoUri: String): Int
 
+    @Query(
+        """
+        UPDATE captures SET sex = :sex WHERE id = :captureId
+        AND EXISTS (SELECT 1 FROM species WHERE id = captures.speciesId AND kingdom = 'animal')
+        """,
+    )
+    suspend fun setSex(captureId: String, sex: String?)
+
+    @Query(
+        """
+        UPDATE captures SET insectStage = :stage WHERE id = :captureId
+        AND EXISTS (SELECT 1 FROM species WHERE id = captures.speciesId AND taxClass = 'insect')
+        """,
+    )
+    suspend fun setInsectStage(captureId: String, stage: String?)
+
+    @Query(
+        """
+        UPDATE captures SET ratingHalfStars = :halfStars
+        WHERE id = :captureId AND photoUri IS NOT NULL
+        """,
+    )
+    suspend fun setRating(captureId: String, halfStars: Int)
+
+    @Query("UPDATE captures SET framing = :framing WHERE id = :captureId AND photoUri IS NOT NULL")
+    suspend fun setFraming(captureId: String, framing: String?)
+
     /** Re-link (ARCHITECTURE.md 4.2): a new reference and thumbnail under the same capture id. */
     @Query("UPDATE captures SET photoUri = :photoUri, thumbPath = :thumbPath WHERE id = :captureId")
     suspend fun updateReference(captureId: String, photoUri: String, thumbPath: String)
@@ -252,14 +306,10 @@ interface CaptureDao {
 
     /** D61: the photograph goes, every other column of the sighting stays. */
     @Query(
-        "UPDATE captures SET photoUri = NULL, thumbPath = NULL, localCopyPath = NULL " +
+        "UPDATE captures SET photoUri = NULL, framing = NULL, thumbPath = NULL, localCopyPath = NULL " +
             "WHERE id = :captureId",
     )
     suspend fun clearReference(captureId: String)
-
-    /** S08's "recently caught" strip. */
-    @Query("SELECT * FROM captures ORDER BY createdAt DESC LIMIT :limit")
-    fun observeRecent(limit: Int): Flow<List<CaptureEntity>>
 
     /**
      * D68. The places this collection already uses, most recently used first — the first tier

@@ -44,6 +44,49 @@ class StatsStateTest {
         captureCount = captureCount,
     )
 
+    @Test
+    fun nonAnimalsShareOneMeterAndKeepDistinctClasses() {
+        val rows = listOf(
+            summary("owl", caughtAt = 1),
+            summary("morel", taxClass = TaxClass.MUSHROOM),
+            summary("cholla", source = SpeciesSource.USER, taxClass = TaxClass.CACTUS, caughtAt = 2),
+        )
+        val progress = progressOf(rows)
+        val state = buildStatsUiState(progress, rows)
+        assertEquals(Meter(1, 1), state.overall)
+        assertEquals(Meter(1, 2, 1), state.nonAnimals)
+        assertEquals(state.nonAnimals, state.ecosystems.single().nonAnimals)
+        assertEquals(state.nonAnimals, progress.meterFor(TaxClass.CACTUS.kingdom))
+        assertEquals(setOf("Mushrooms", "Cacti"), state.nonAnimalClasses.map { it.label }.toSet())
+        assertEquals(1, state.userAdded)
+    }
+
+    @Test
+    fun shinySightingsAndSpeciesAreCountedSeparately() {
+        val rows = listOf(
+            summary("owl", caughtAt = 1).copy(shinyCount = 2),
+            summary("crow", caughtAt = 2).copy(shinyCount = 1),
+            summary("heron"),
+        )
+        val stats = buildStatsUiState(progressOf(rows), rows)
+        assertEquals(2, stats.shinySpecies)
+        assertEquals(3, stats.shinySightings)
+    }
+
+    @Test
+    fun sketchListIncludesOnlyUnresolvedArtAndOmitsSightingData() {
+        val rows = listOf(
+            summary("owl").copy(sketchId = "owl"),
+            summary("user-1", SpeciesSource.USER, caughtAt = 500L).copy(
+                commonName = "Crow", scientificName = "Corvus brachyrhynchos", sketchId = null,
+            ),
+        )
+        assertEquals(
+            listOf("Crow · Corvus brachyrhynchos · user-1"),
+            buildStatsUiState(progressOf(rows), rows).missingSketches,
+        )
+    }
+
     private fun progressOf(species: List<SpeciesSummary>) = DexProgressMath.compute(
         regionId = "pacific",
         regionName = "Pacific USA",
@@ -166,12 +209,11 @@ class StatsStateTest {
         val species = listOf(summary("owl", caughtAt = 1L), summary("heron"))
         val state = buildStatsUiState(withFungi(species, Meter(2, 30, 1)), species)
 
-        assertTrue(state.showFungi)
-        assertTrue(state.multipleKingdoms)
+        assertTrue(state.showNonAnimals)
         // D13: two separate life lists. Nothing on the screen adds 1/2 and 2/30 up.
         assertEquals(1, state.overall.caught)
-        assertEquals(30, state.fungi.total)
-        assertEquals("By ecosystem · animals / fungi", ecosystemHeader(state))
+        assertEquals(30, state.nonAnimals.total)
+        assertEquals("By ecosystem · animals / non-animals", ecosystemHeader(state))
         // The percentage is dropped the moment there is more than one kingdom to blend.
         assertTrue(summaryLine(state).none { it == '%' })
     }
@@ -199,7 +241,7 @@ class StatsStateTest {
         val state = buildStatsUiState(withFungi(species, Meter(1, 2)), species)
 
         assertEquals(listOf("Birds"), state.animalClasses.map { it.label })
-        assertEquals(listOf("Mushrooms", "Brackets"), state.fungusClasses.map { it.label })
+        assertEquals(listOf("Mushrooms", "Brackets"), state.nonAnimalClasses.map { it.label })
         // Every class the catalogue can hold has a label, or a fungal group would render a
         // bar with an empty name.
         assertTrue(TaxClass.entries.none { classLabel(it).isBlank() })
@@ -210,7 +252,7 @@ class StatsStateTest {
         val species = listOf(summary("owl", caughtAt = 1L), summary("heron"))
         val state = buildStatsUiState(progressOf(species), species)
 
-        assertFalse(state.multipleKingdoms)
+        assertFalse(state.showNonAnimals)
         assertEquals("By ecosystem", ecosystemHeader(state))
         assertTrue(summaryLine(state).contains("50% caught"))
     }

@@ -29,11 +29,8 @@ data class SpeciesEntity(
     @PrimaryKey val id: String,
     val regionId: String,
     /**
-     * Curated animals 1–224, curated fungi 4001–4030, user-added 9001 upward — see
-     * `storedDexNumber`, `FUNGUS_DEX_NUMBER_BASE` and `USER_DEX_NUMBER_BASE`. One sortable
-     * column orders the whole grid, which is why each kingdom needs a stored range of its own.
-     * The home region's number (D95); a dex reads its own from `species_regions`. (2001–2080
-     * held the plants, D59.)
+     * The home region's number. Regional views use species_regions (D95).
+     * Kingdom offsets keep numbers sortable across the whole grid.
      */
     val dexNumber: Int,
     val source: SpeciesSource,
@@ -92,6 +89,7 @@ data class SpeciesEntity(
     val lineageClass: String? = null,
     val lineageOrder: String? = null,
     val lineageFamily: String? = null,
+    val sexingHint: String? = null,
 )
 
 /**
@@ -219,13 +217,7 @@ data class EntryEntity(
 data class CaptureEntity(
     @PrimaryKey val id: String,
     val speciesId: String,
-    /**
-     * The persisted gallery content URI, stored as `uri.toString()`.
-     *
-     * **Null for a photoless sighting** — one whose photo the user unlinked (D61), or, before
-     * v21, a plant catch (M41, struck): no reference and no persistable grant. Both columns
-     * were `NOT NULL` in schema v1 and were relaxed by `MIGRATION_1_2`, which touched no row.
-     */
+    /** Unlink keeps the sighting and clears all three photo columns (D61). */
     val photoUri: String? = null,
     /** Relative to `filesDir`, e.g. `thumbnails/<id>.jpg` — relative so a restore resolves. */
     val thumbPath: String? = null,
@@ -244,6 +236,11 @@ data class CaptureEntity(
      * SQLite has no DROP COLUMN, and the rebuild would rewrite the table holding every sighting.
      */
     @ColumnInfo(defaultValue = "1") val wild: Boolean = true,
+    val sex: String? = null,
+    val insectStage: String? = null,
+    val ratingHalfStars: Int? = null,
+    val framing: String? = null,
+    @ColumnInfo(defaultValue = "0") val shiny: Boolean = false,
 )
 
 /** Single-row key/value table; the importer's version handshake lives here. */

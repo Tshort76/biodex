@@ -234,6 +234,7 @@ internal fun CatalogueSpecies.toEntity(regionId: String): SpeciesEntity {
         // is a fact about the species rather than a qualifier on a use somebody claimed, and
         // dropping it here is what made the pipeline's poison rule exempt untagged species.
         usesNote = keptUsesNote(usesNote, SpeciesUse.setFromWireNames(resolvedUses)),
+        sexingHint = sexingHint?.trim()?.takeIf { resolvedKingdom == Kingdom.ANIMAL && it.isNotEmpty() },
         // D34. Overwritten wholesale like every other curated field, so a rebuilt catalogue
         // corrects a range the same way it corrects a habitat paragraph.
         rangeCells = rangeCells,

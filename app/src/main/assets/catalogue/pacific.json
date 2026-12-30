@@ -1,5 +1,5 @@
 {
-  "catalogueVersion": 11,
+  "catalogueVersion": 14,
   "regionId": "pacific",
   "regionName": "Pacific USA",
   "rangeGridWidth": 128,
@@ -1210,7 +1210,8 @@
         "infoUrl": "wikipedia:summary",
         "habitatText": "wikipedia:section:Distribution and habitat",
         "imageAttribution": "wikimedia:imageinfo:extmetadata"
-      }
+      },
+      "sexingHint": "In breeding plumage, males have a green head and yellow bill. Females are mottled brown with an orange-and-dark bill."
     },
     {
       "id": "california-quail",
@@ -2839,7 +2840,8 @@
         "infoUrl": "wikipedia:summary",
         "habitatText": "wikipedia:section:Distribution and habitat",
         "imageAttribution": "wikimedia:imageinfo:extmetadata"
-      }
+      },
+      "sexingHint": "Adult males have rose-pink across the crown and throat. Females can have a small pink throat patch."
     },
     {
       "id": "rufous-hummingbird",
@@ -7725,7 +7727,8 @@
         "infoUrl": "wikipedia:summary",
         "habitatText": "wikipedia:section:Ecology and behavior",
         "imageAttribution": "wikimedia:imageinfo:extmetadata"
-      }
+      },
+      "sexingHint": "Males have blue-gray wings. Females have rusty wings with dark barring."
     },
     {
       "id": "belted-kingfisher",
@@ -13451,7 +13454,8 @@
         "infoUrl": "wikipedia:summary",
         "habitatText": "wikipedia:section:Distribution and habitat",
         "imageAttribution": "wikimedia:imageinfo:extmetadata"
-      }
+      },
+      "sexingHint": "Adult males are black with red shoulder patches. Females are brown with heavy streaking."
     },
     {
       "id": "western-meadowlark",
@@ -15837,7 +15841,8 @@
         "infoUrl": "wikipedia:summary",
         "habitatText": "wikipedia:section:Distribution and habitat",
         "imageAttribution": "wikimedia:imageinfo:extmetadata"
-      }
+      },
+      "sexingHint": "Mature males are much larger and have a raised forehead. Adult females are smaller with a lower head profile."
     },
     {
       "id": "bobcat",
@@ -21286,7 +21291,8 @@
         "infoUrl": "wikipedia:summary",
         "habitatText": "wikipedia:section:Distribution",
         "imageAttribution": "wikimedia:imageinfo:extmetadata"
-      }
+      },
+      "sexingHint": "Breeding males have a glossy crest and bold white stripes. Females have a white teardrop around the eye."
     },
     {
       "id": "bufflehead",
@@ -30344,7 +30350,8 @@
         "infoUrl": "wikipedia:summary",
         "habitatText": "wikipedia:section:Distribution and habitat",
         "imageAttribution": "wikimedia:imageinfo:extmetadata"
-      }
+      },
+      "sexingHint": "In breeding plumage, males are vivid yellow with a black forehead. Females are duller and lack the black forehead."
     },
     {
       "id": "house-sparrow",
@@ -31262,7 +31269,8 @@
         "infoUrl": "wikipedia:summary",
         "habitatText": "wikipedia:section:Distribution and habitat",
         "imageAttribution": "wikimedia:imageinfo:extmetadata"
-      }
+      },
+      "sexingHint": "Adult males have a black bib and gray crown. Females are brown with a pale eyebrow."
     },
     {
       "id": "brewers-blackbird",
@@ -32132,7 +32140,8 @@
         "infoUrl": "wikipedia:summary",
         "habitatText": "wikipedia:section:Range and ecology",
         "imageAttribution": "wikimedia:imageinfo:extmetadata"
-      }
+      },
+      "sexingHint": "Mature males are much larger and have a trunk-like nose. Adult females have a short muzzle."
     },
     {
       "id": "harbor-porpoise",
@@ -56785,6 +56794,125 @@
         "infoUrl": "wikipedia:summary",
         "habitatText": "wikipedia:section:Habitat and distribution",
         "imageAttribution": "wikimedia:imageinfo:extmetadata"
+      }
+    },
+    {
+      "dexNumber": 1,
+      "commonName": "Beavertail Cactus",
+      "scientificName": "Opuntia basilaris",
+      "ecosystemIds": [
+        "high-desert"
+      ],
+      "habitatText": "Look along gravelly washes and open slopes in the Mojave Desert.",
+      "description": "Broad, flattened blue-green pads form a low spreading clump. Vivid pink flowers open along the pad edges.",
+      "id": "beavertail-cactus",
+      "kingdom": "cacti",
+      "taxClass": "cactus",
+      "silhouetteRes": "sil_cactus",
+      "uses": [],
+      "usesNote": null,
+      "lineage": {
+        "kingdom": "Plantae",
+        "phylum": "Tracheophyta",
+        "class": "Magnoliopsida",
+        "order": "Caryophyllales",
+        "family": "Cactaceae"
+      },
+      "rangeCells": [
+        2326,
+        2327,
+        2328,
+        2453,
+        2454,
+        2455,
+        2456,
+        2582,
+        2583,
+        2584
+      ],
+      "infoUrl": "https://www.gbif.org/species/5384070",
+      "imageUrl": null,
+      "imageAttribution": null,
+      "provenance": {
+        "scientificName": "gbif:5384070",
+        "description": "curated",
+        "habitatText": "curated"
+      }
+    },
+    {
+      "dexNumber": 2,
+      "commonName": "Silver Cholla",
+      "scientificName": "Cylindropuntia echinocarpa",
+      "ecosystemIds": [
+        "high-desert"
+      ],
+      "habitatText": "Open desert flats and dry, rocky hillsides in southeastern California.",
+      "description": "Short cylindrical joints branch into a loose shrub. Dense pale spines give the branches a silvery outline.",
+      "id": "silver-cholla",
+      "kingdom": "cacti",
+      "taxClass": "cactus",
+      "silhouetteRes": "sil_cactus",
+      "uses": [],
+      "usesNote": null,
+      "lineage": {
+        "kingdom": "Plantae",
+        "phylum": "Tracheophyta",
+        "class": "Magnoliopsida",
+        "order": "Caryophyllales",
+        "family": "Cactaceae"
+      },
+      "rangeCells": [
+        2326,
+        2327,
+        2454,
+        2455,
+        2582,
+        2583
+      ],
+      "infoUrl": "https://www.gbif.org/species/3952975",
+      "imageUrl": null,
+      "imageAttribution": null,
+      "provenance": {
+        "scientificName": "gbif:3952975",
+        "description": "curated",
+        "habitatText": "curated"
+      }
+    },
+    {
+      "dexNumber": 3,
+      "commonName": "Cottontop Cactus",
+      "scientificName": "Echinocactus polycephalus",
+      "ecosystemIds": [
+        "high-desert"
+      ],
+      "habitatText": "Rocky desert slopes and gravel fans in the Mojave Desert.",
+      "description": "Clusters of ribbed barrels carry thick reddish spines. Pale wool gathers around the yellow flowers at the crown.",
+      "id": "cottontop-cactus",
+      "kingdom": "cacti",
+      "taxClass": "cactus",
+      "silhouetteRes": "sil_cactus",
+      "uses": [],
+      "usesNote": null,
+      "lineage": {
+        "kingdom": "Plantae",
+        "phylum": "Tracheophyta",
+        "class": "Magnoliopsida",
+        "order": "Caryophyllales",
+        "family": "Cactaceae"
+      },
+      "rangeCells": [
+        2326,
+        2454,
+        2455,
+        2583
+      ],
+      "infoUrl": "https://www.gbif.org/species/3084091",
+      "imageUrl": null,
+      "imageAttribution": null,
+      "provenance": {
+        "scientificName": "gbif:3084091",
+        "description": "curated",
+        "habitatText": "curated"
       }
     }
   ]

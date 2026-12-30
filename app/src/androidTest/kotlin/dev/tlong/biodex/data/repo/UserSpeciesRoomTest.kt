@@ -1,5 +1,6 @@
 package dev.tlong.biodex.data.repo
 
+import dev.tlong.biodex.data.db.SpeciesRegionEntity
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -9,12 +10,15 @@ import dev.tlong.biodex.data.db.EntryEntity
 import dev.tlong.biodex.data.db.SpeciesEntity
 import dev.tlong.biodex.domain.Kingdom
 import dev.tlong.biodex.domain.LookupFields
-import dev.tlong.biodex.domain.SpeciesUse
 import dev.tlong.biodex.domain.SpeciesField
 import dev.tlong.biodex.domain.SpeciesFields
 import dev.tlong.biodex.domain.SpeciesSource
+import dev.tlong.biodex.domain.SpeciesUse
 import dev.tlong.biodex.domain.TaxClass
 import dev.tlong.biodex.domain.UserSpeciesRecord
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -37,8 +41,9 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class UserSpeciesRoomTest {
 
+    private val queryScope = CoroutineScope(Dispatchers.IO)
     private lateinit var db: AppDatabase
-    private lateinit var repository: DexRepository
+    private lateinit var repository: RoomUserSpeciesStore
 
     @Before
     fun open() = runBlocking {
@@ -46,7 +51,7 @@ class UserSpeciesRoomTest {
             ApplicationProvider.getApplicationContext(),
             AppDatabase::class.java,
         ).build()
-        repository = DexRepository(db)
+        repository = RoomUserSpeciesStore(db)
         db.ecosystemDao().upsertAll(
             listOf(
                 EcosystemEntity("coastal-rainforest", "pacific", "Coastal Rainforest", 1),
@@ -65,10 +70,12 @@ class UserSpeciesRoomTest {
                 silhouetteRes = "sil_bird",
             ),
         )
+        db.speciesRegionDao().insertIfAbsent(SpeciesRegionEntity("western-screech-owl", "pacific", 21))
     }
 
     @After
     fun close() {
+        queryScope.cancel()
         db.close()
     }
 
@@ -80,6 +87,18 @@ class UserSpeciesRoomTest {
             detailsPending = pending,
             fields = fields,
         )
+
+    @Test fun mergeMovesSightingsBeforeRemovingTheCustomCard() = runBlocking {
+        repository.upsertUserSpecies(record("user-1", 9001, SpeciesFields(commonName = "Owl")), emptyList())
+        val into = "western-screech-owl"
+        db.entryDao().upsert(dev.tlong.biodex.data.db.EntryEntity("user-1", 1))
+        db.entryDao().upsert(dev.tlong.biodex.data.db.EntryEntity(into, 2))
+        db.captureDao().insert(dev.tlong.biodex.data.db.CaptureEntity("c", "user-1", takenAt = 1, createdAt = 1))
+        assertTrue(dev.tlong.biodex.data.catalogue.mergeDuplicate(db, "user-1", into))
+        assertEquals(into, db.captureDao().captureOnce("c")?.speciesId)
+        assertEquals(1L, db.entryDao().entryOnce(into)?.caughtAt)
+        assertNull(db.speciesDao().speciesOnceById("user-1"))
+    }
 
     @Test
     fun userNumbersIgnoreTheCuratedCatalogue() = runBlocking {
@@ -108,7 +127,8 @@ class UserSpeciesRoomTest {
             listOf("coastal-rainforest", "urban-suburban"),
         )
 
-        val summaries = repository.speciesSummaries().first()
+        val summaries = DexRepository(db, queryScope).speciesSummaries().first()
+        assertEquals(listOf("western-screech-owl", "user-1"), summaries.map { it.id })
         val added = summaries.last()
         assertEquals("user-1", added.id)
         assertEquals("U01", added.displayNumber)
@@ -123,13 +143,10 @@ class UserSpeciesRoomTest {
             listOf("coastal-rainforest"),
         )
 
-        // The meter counts user species that are *caught*, and a species is caught only
-        // when it has an entry — which in the app it always does, because the only way to
-        // add one is to register a photo. Written without that row, this test asked for a
-        // count the math deliberately does not produce (found when a device first ran it).
+        // Add a sighting for the thrush. The owl stays uncaught.
         db.entryDao().upsert(EntryEntity("user-1", caughtAt = 1_700_000_000_000L))
 
-        val progress = repository.dexProgress().first()
+        val progress = DexRepository(db, queryScope).dexProgress().first()
 
         // M02/D29: the user's thrush joins the curated owl on both sides of the fraction,
         // so one curated bird plus one of the user's own reads 1/2 with one of them theirs.

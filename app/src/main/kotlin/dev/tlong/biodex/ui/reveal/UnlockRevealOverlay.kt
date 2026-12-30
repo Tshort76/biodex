@@ -50,6 +50,10 @@ import kotlinx.coroutines.withContext
 import dev.tlong.biodex.domain.Kingdom
 import dev.tlong.biodex.domain.TaxClass
 import dev.tlong.biodex.ui.common.NO_OWN_PHOTO_MARK
+import dev.tlong.biodex.ui.common.GuidePaper
+import dev.tlong.biodex.ui.common.SketchShade
+import dev.tlong.biodex.ui.common.INK_ALPHA
+import dev.tlong.biodex.ui.common.inkFilter
 import dev.tlong.biodex.ui.common.SilhouetteIcon
 import dev.tlong.biodex.ui.theme.BioDexTheme
 import dev.tlong.biodex.ui.theme.DexTheme
@@ -107,12 +111,10 @@ data class RevealContent(
     /** S10: the counter names the list it incremented, so "4 / 80" is never ambiguous. */
     val kingdom: Kingdom,
     val silhouetteRes: String,
-    /**
-     * What the silhouette crossfades into. Normally the new capture's own thumbnail; for a
-     * photoless catch it is the species' reference image, and null falls back to the
-     * silhouette either way.
-     */
+    /** First catch reveals a bundled plate or the new species' own thumbnail. */
+    val isSketch: Boolean = false,
     val thumbnailModel: String?,
+    val framing: dev.tlong.biodex.domain.PhotoFraming? = null,
     /**
      * §5.3's leaf, shown when this catch keeps no photo of the user's own. It marks the reveal
      * rather than the tile: the moment the silhouette becomes a picture is where the app can
@@ -125,8 +127,8 @@ data class RevealContent(
 )
 
 /**
- * S10's counter. Each kingdom is its own life list (D13), so "47 / 120" alone would leave
- * the user working out which one just moved — the label says it: "4 / 30 fungi".
+ * S10's counter. Each collection is its own life list (D13), so "47 / 120" alone would leave
+ * the user working out which one just moved — the label says it: "4 / 30 non-animals".
  */
 internal fun revealCounterLabel(
     content: RevealContent,
@@ -138,10 +140,7 @@ internal fun revealCounterLabel(
      */
     showNewValue: Boolean = true,
 ): String {
-    val noun = when (content.kingdom) {
-        Kingdom.ANIMAL -> "animals"
-        Kingdom.FUNGUS -> "fungi"
-    }
+    val noun = if (content.kingdom == Kingdom.ANIMAL) "animals" else "non-animals"
     val shown = if (showNewValue) content.caughtCount else (content.caughtCount - 1).coerceAtLeast(0)
     return "$shown / ${content.totalCount} $noun"
 }
@@ -278,13 +277,13 @@ fun UnlockRevealOverlay(
                         modifier = Modifier
                             .size(150.dp)
                             .clip(CircleShape)
-                            .background(colors.silBg)
+                            .background(if (content.isSketch) GuidePaper else colors.silBg)
                             // Swells past its resting size as the photograph lands, then settles.
                             // The overshoot is what makes the resolve read as an event rather
                             // than a dissolve.
                             .scale(0.94f + 0.10f * progress - 0.04f * progress * progress),
                     ) {
-                        SilhouetteIcon(
+                        if (!content.isSketch) SilhouetteIcon(
                             silhouetteRes = content.silhouetteRes,
                             taxClass = content.taxClass,
                             size = 104.dp,
@@ -293,15 +292,17 @@ fun UnlockRevealOverlay(
                         )
                         if (content.thumbnailModel != null) {
                             AsyncImage(
-                                model = content.thumbnailModel,
+                                model = dev.tlong.biodex.ui.common.framedModel(content.thumbnailModel, content.framing),
                                 contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(CircleShape)
-                                    .alpha(progress),
+                                contentScale = if (content.isSketch || content.framing != null) ContentScale.Fit else ContentScale.Crop,
+                                colorFilter = if (content.isSketch) inkFilter(progress) else null,
+                                alpha = if (content.isSketch) INK_ALPHA + (1f - INK_ALPHA) * progress else progress,
+                                modifier = Modifier.fillMaxSize().then(
+                                    if (content.isSketch) Modifier.padding(17.dp) else Modifier.clip(CircleShape),
+                                ),
                             )
                         }
+                        if (content.isSketch) SketchShade()
                         if (content.leafMark) {
                             Text(
                                 text = "🍃",
