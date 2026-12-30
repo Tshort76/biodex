@@ -53,7 +53,9 @@ Tap a sighting, then **Rate photo** or **Edit rating**. To change an existing sc
 
 For insects, choose **Larva** or **Adult**. The caterpillar and butterfly marks on the species card show which stages you've seen.
 
-Open any saved animal sighting and tap **Male**, **Female**, or **Pair**. Choose **Pair** when a male and female appear together. It counts as one sighting and lights both sex badges on cards that track them. Tap the selected option again to clear it. Saved labels appear in **Sightings**. Species with a catalogue field mark also offer the optional choice during capture.
+Open any saved animal sighting and tap **Male**, **Female**, or **Pair**. Choose **Pair** when a male and female appear together. It counts as one sighting and lights both sex badges on cards that track them. Tap the selected option again to clear it. Saved labels appear in **Sightings**. The grid shows ♂ and ♀ when an animal has a catalogue field mark or a tagged sighting. Bright symbols show what you’ve recorded.
+
+Open the species and choose **⋯ → Sexual dimorphism** to show both badges before your first sighting or hide them without erasing labels. This switch also controls the sex picker during capture. All insects, including ones you add yourself, show Larva and Adult automatically.
 
 ## Frame a photo for BioDex
 

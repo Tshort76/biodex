@@ -66,7 +66,9 @@ internal fun MergeDuplicateDialog(source: SpeciesSummary, onDismiss: () -> Unit,
                     }
                     saving = false
                     if (merged) {
-                        if (source.customDimorphism) container.settings.trackSex(target.id, true)
+                        if (target.sexTrackingOverride == null) {
+                            source.sexTrackingOverride?.let { container.settings.trackSex(target.id, it) }
+                        }
                         onDismiss()
                         onMerged()
                     } else failed = true

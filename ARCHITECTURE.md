@@ -4,7 +4,7 @@ Companion to `DESIGN.md` (product requirements, approved; v4 adds plants and the
 
 ---
 
-SpeciesHero anchors the menu to the name row. Display resets to collapsed on open. The reference photo dialog outlives the menu. Its merge dialog stays open independently of the menu. Custom dimorphism is a local preference keyed by species ID. SummaryIndex combines it with catalogue hints and recorded sexes for detail and grid.
+SpeciesHero anchors the menu to the name row. Display resets to collapsed on open. The reference photo dialog outlives the menu. Its merge dialog stays open independently of the menu. SummaryIndex retains recorded sexes independently of display preferences. SpeciesSummary.tracksSex uses the local per-species override (dimorphic or dimorphicOff) when present, otherwise a catalogue hint or any recorded sex enables tracking for animals.
 
 ## 1. Stack and versions, pinned
 

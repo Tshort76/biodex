@@ -131,7 +131,7 @@ internal fun SpeciesHero(
                 onDismissRequest = { menuOpen = false },
                 containerColor = colors.card,
             ) {
-                val canTrackSex = species.kingdom == Kingdom.ANIMAL && species.sexingHint == null
+                val canTrackSex = species.kingdom == Kingdom.ANIMAL
                 val canMerge = species.source == SpeciesSource.USER
                 val grouped = canTrackSex || canMerge
                 // SpeciesCover has already skipped any failed sources before the visible one.

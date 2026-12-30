@@ -40,7 +40,7 @@ class DexRepository(
     private val db: AppDatabase,
     private val scope: CoroutineScope,
     private val activeRegion: StateFlow<String> = MutableStateFlow(DEFAULT_REGION_ID),
-    dimorphicSpecies: StateFlow<Set<String>> = MutableStateFlow(emptySet()),
+    sexTrackingOverrides: StateFlow<Map<String, Boolean>> = MutableStateFlow(emptyMap()),
     sketchAssets: () -> Set<String> = { emptySet() },
 ) {
     private val assets by lazy(sketchAssets)
@@ -103,7 +103,7 @@ class DexRepository(
 
     fun rangeGrid(): Flow<RangeGrid> = grid
 
-    private val summaryIndex = combine(membershipFlow, entryStatusFlow, dimorphicSpecies, ::SummaryIndex).shared()
+    private val summaryIndex = combine(membershipFlow, entryStatusFlow, sexTrackingOverrides, ::SummaryIndex).shared()
     private val summaries = combine(regionView, summaryIndex) { view, index ->
         view.species.map { index.summary(it, view.sketches.resolve(it)) }
     }.shared()

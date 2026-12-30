@@ -52,16 +52,15 @@ internal fun dexView(
 internal class SummaryIndex(
     memberships: List<SpeciesEcosystemCrossRef>,
     statuses: List<EntryStatusRow>,
-    private val dimorphicSpecies: Set<String> = emptySet(),
+    private val sexTrackingOverrides: Map<String, Boolean> = emptyMap(),
 ) {
     private val ecosystemsBySpecies = memberships.groupBy({ it.speciesId }, { it.ecosystemId })
     private val statusBySpecies = statuses.associateBy { it.speciesId }
 
     fun summary(row: SpeciesEntity, sketchId: String? = row.id.takeIf { row.source == SpeciesSource.CURATED }): SpeciesSummary {
         val status = statusBySpecies[row.id]
-        val custom = row.kingdom == dev.tlong.biodex.domain.Kingdom.ANIMAL && row.id in dimorphicSpecies
         return SpeciesSummary(
-            customDimorphism = custom,
+            sexTrackingOverride = sexTrackingOverrides[row.id],
             id = row.id,
             sketchId = sketchId,
             coverCaptureId = status?.coverCaptureId,
@@ -89,7 +88,7 @@ internal class SummaryIndex(
                 if (status?.larvaRecorded == true) add(InsectStage.LARVA)
                 if (status?.adultRecorded == true) add(InsectStage.ADULT)
             },
-            recordedSexes = if (!custom && row.sexingHint == null) emptySet() else buildSet {
+            recordedSexes = buildSet {
                 if (status?.maleRecorded == true) add(SightingSex.MALE)
                 if (status?.femaleRecorded == true) add(SightingSex.FEMALE)
             },

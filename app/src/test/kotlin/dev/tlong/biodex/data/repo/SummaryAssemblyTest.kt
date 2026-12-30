@@ -6,6 +6,7 @@ import dev.tlong.biodex.data.db.SpeciesEntity
 import dev.tlong.biodex.data.db.SpeciesRegionEntity
 import dev.tlong.biodex.domain.InsectStage
 import dev.tlong.biodex.domain.Kingdom
+import dev.tlong.biodex.domain.SightingSex
 import dev.tlong.biodex.domain.SpeciesSource
 import dev.tlong.biodex.domain.TaxClass
 import org.junit.Assert.assertEquals
@@ -31,13 +32,34 @@ class SummaryAssemblyTest {
         }
     }
 
-    @Test fun customDimorphismRevealsExistingSightingSex() {
-        val row = species("bird", 1, SpeciesSource.USER)
-        val statuses = listOf(EntryStatusRow("bird", 1, 1, null, maleRecorded = true))
-        assertFalse(SummaryIndex(emptyList(), statuses).summary(row).tracksSex)
-        val summary = SummaryIndex(emptyList(), statuses, setOf("bird")).summary(row)
+    @Test fun manualTrackingShowsBothBadgesBeforeAnySightings() {
+        val bird = species("hooded-merganser", 1, SpeciesSource.USER)
+        val index = SummaryIndex(emptyList(), emptyList(), mapOf(bird.id to true))
+        val summary = index.summary(bird)
         assertTrue(summary.tracksSex)
-        assertEquals(setOf(dev.tlong.biodex.domain.SightingSex.MALE), summary.recordedSexes)
+        assertTrue(summary.recordedSexes.isEmpty())
+        assertFalse(index.summary(species("other", 2)).tracksSex)
+    }
+
+    @Test fun taggedSightingsRevealProgressUnlessExplicitlyHidden() {
+        val bird = species("hooded-merganser", 1, SpeciesSource.USER)
+        val male = EntryStatusRow(bird.id, 1, 1, null, maleRecorded = true)
+        val single = SummaryIndex(emptyList(), listOf(male)).summary(bird)
+        assertTrue(single.tracksSex)
+        assertEquals(setOf(SightingSex.MALE), single.recordedSexes)
+        val pair = listOf(male.copy(femaleRecorded = true))
+        val visible = SummaryIndex(emptyList(), pair).summary(bird)
+        assertTrue(visible.tracksSex)
+        assertEquals(setOf(SightingSex.MALE, SightingSex.FEMALE), visible.recordedSexes)
+        val hidden = SummaryIndex(emptyList(), pair, mapOf(bird.id to false)).summary(bird)
+        assertFalse(hidden.tracksSex)
+        assertEquals(visible.recordedSexes, hidden.recordedSexes)
+    }
+
+    @Test fun catalogueDefaultsCanBeOverridden() {
+        val condor = species("condor", 1).copy(sexingHint = "Comb")
+        assertTrue(SummaryIndex(emptyList(), emptyList()).summary(condor).tracksSex)
+        assertFalse(SummaryIndex(emptyList(), emptyList(), mapOf(condor.id to false)).summary(condor).tracksSex)
     }
 
     @Test
@@ -106,7 +128,7 @@ class SummaryAssemblyTest {
 
     @Test
     fun `caught insects track larva and adult independently of untagged sightings`() {
-        val insect = species("butterfly", 20).copy(taxClass = TaxClass.INSECT)
+        val insect = species("butterfly", 20, SpeciesSource.USER).copy(taxClass = TaxClass.INSECT)
         fun summary(larva: Boolean, adult: Boolean) = assembleSummaries(
             species = listOf(insect),
             memberships = emptyList(),

@@ -254,7 +254,7 @@ data class SpeciesSummary(
      */
     val lineage: Lineage = Lineage.Unknown,
     val sexingHint: String? = null,
-    val customDimorphism: Boolean = false,
+    val sexTrackingOverride: Boolean? = null,
     val recordedSexes: Set<SightingSex> = emptySet(),
     val recordedInsectStages: Set<InsectStage> = emptySet(),
     val bestRatingHalfStars: Int? = null,
@@ -263,7 +263,8 @@ data class SpeciesSummary(
     val shinyCount: Int = 0,
     val sketchId: String? = id.takeIf { source == SpeciesSource.CURATED },
 ) {
-    val tracksSex: Boolean get() = customDimorphism || sexingHint != null
+    val tracksSex: Boolean
+        get() = kingdom == Kingdom.ANIMAL && (sexTrackingOverride ?: (sexingHint != null || recordedSexes.isNotEmpty()))
 
     val caught: Boolean get() = caughtAt != null
     val displayNumber: String get() = displayDexNumber(dexNumber, source, kingdom)

@@ -5,8 +5,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,8 +18,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import dev.tlong.biodex.R
 import dev.tlong.biodex.domain.SightingSex
 import dev.tlong.biodex.ui.theme.DexTheme
 
@@ -38,11 +41,11 @@ internal val SightingSex.label: String
 @Composable
 internal fun SightingSexBadges(recorded: Set<SightingSex>, modifier: Modifier = Modifier) {
     SightingBadges(SightingSex.progressOptions, recorded, { it.label }, modifier) { sex, color, badge ->
-        Text(
-            text = sex.symbol,
-            color = color,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-            modifier = badge,
+        Icon(
+            painter = painterResource(if (sex == SightingSex.MALE) R.drawable.ic_male else R.drawable.ic_female),
+            contentDescription = null,
+            tint = color,
+            modifier = badge.size(16.dp),
         )
     }
 }

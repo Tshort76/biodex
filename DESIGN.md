@@ -632,9 +632,9 @@ The First sighting option orders species by the date of their earliest recorded 
 
 **D108 — Selected animals track both sexes on a single card.**
 
-Paired sketches show males on the left and females on the right. For animals without a catalogue guide, the owner can enable sexual dimorphism in the species ⋯ menu. Turning it off preserves sighting data.
+Paired sketches show males on the left and females on the right. A catalogue guide or a sighting tagged Male, Female or Pair enables the grid badges by default. The Sexual dimorphism switch in the species ⋯ menu overrides that default for any animal. Turning it off preserves sighting data.
 
-The grid puts the pair at the upper left, including on uncaught cards. Brightness alone indicates which sexes are recorded. The catalogue opts in with a short field mark for conspicuous differences. A size-only difference below about 25% stays out, and larger differences should still be practical to judge in the field. Identify and entry capture offer the optional sex picker for species with a field mark. The viewer offers it on every animal sighting, including older ones. Pair records a male and female together in one sighting and lights both progress marks. Tapping the selected choice clears it.
+The grid puts the pair at the upper left, including on uncaught cards. Brightness alone indicates which sexes are recorded. The catalogue opts in with a short field mark for conspicuous differences. A size-only difference below about 25% stays out, and larger differences should still be practical to judge in the field. Identify and entry capture offer the optional sex picker whenever the badges are enabled. The viewer offers it on every animal sighting, including older ones. Pair records a male and female together in one sighting and lights both progress marks. Tapping the selected choice clears it.
 
 **D113 — Usage totals stay on the device.**
 Settings → Usage exports aggregate counts and timings to a JSON file chosen by the owner. Recording starts enabled. Turning it off clears the totals. No event history, typed text, names, photo references, locations or identifiers enter the report.

@@ -24,13 +24,19 @@ class AppSettings(context: Context) {
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    private val trackedAnimals = MutableStateFlow(prefs.getStringSet("dimorphic", null).orEmpty().toSet())
-    val dimorphicSpecies = trackedAnimals.asStateFlow()
+    private val tracking = MutableStateFlow(
+        prefs.getStringSet("dimorphic", null).orEmpty().associateWith { true } +
+            prefs.getStringSet("dimorphicOff", null).orEmpty().associateWith { false },
+    )
+    val sexTrackingOverrides = tracking.asStateFlow()
 
     fun trackSex(id: String, enabled: Boolean) {
-        val ids = if (enabled) trackedAnimals.value + id else trackedAnimals.value - id
-        prefs.edit().putStringSet("dimorphic", ids).apply()
-        trackedAnimals.value = ids
+        val overrides = tracking.value + (id to enabled)
+        prefs.edit()
+            .putStringSet("dimorphic", overrides.filterValues { it }.keys)
+            .putStringSet("dimorphicOff", overrides.filterValues { !it }.keys)
+            .apply()
+        tracking.value = overrides
     }
 
     /** D127. Applies only to incoming image shares. */

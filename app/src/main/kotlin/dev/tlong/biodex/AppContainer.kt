@@ -56,7 +56,7 @@ class AppContainer(val appContext: Context) {
     val database: AppDatabase by lazy { AppDatabase.build(appContext) }
 
     val dexRepository: DexRepository by lazy {
-        DexRepository(database, applicationScope, settings.activeRegion, settings.dimorphicSpecies) {
+        DexRepository(database, applicationScope, settings.activeRegion, settings.sexTrackingOverrides) {
             appContext.assets.list("sketches").orEmpty().filter { it.endsWith(".webp") }
                 .map { it.removeSuffix(".webp") }.toSet()
         }

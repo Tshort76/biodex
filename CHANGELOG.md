@@ -7,6 +7,7 @@ Requirement and decision ids (`M##`, `D##`) point into `DESIGN.md`, where the re
 ---
 
 ## Unreleased
+- Show male and female badges on the grid after a tagged sighting. Override them for any animal under ⋯ → Sexual dimorphism. (D108)
 - Choose **Pair** to record a male and female together in one sighting and light both badges. (D108)
 - Swipe through all linked photos by capture date from a species cover. Open the original in Google Photos from the species menu (TL-56, D133).
 - Filter by Animals or Non-animals and track both collections in Stats and unlocks. Six native cacti join the field guide with offline illustrations and maps. You can also add cacti by hand or through GBIF (TL-43, D132, D134).
