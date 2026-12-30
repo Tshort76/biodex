@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import dev.tlong.biodex.R
@@ -17,7 +18,7 @@ import dev.tlong.biodex.ui.theme.DexTheme
 
 @Composable
 internal fun InsectStageBadges(recorded: Set<InsectStage>) {
-    SightingBadges(InsectStage.entries, recorded, { it.label }) { stage, color, badge ->
+    SightingBadges(recorded, { it.label }) { stage, badge ->
         val icon = when (stage) {
             InsectStage.LARVA -> R.drawable.ic_insect_larva
             InsectStage.ADULT -> R.drawable.ic_insect_adult
@@ -26,7 +27,7 @@ internal fun InsectStageBadges(recorded: Set<InsectStage>) {
             painter = painterResource(icon),
             contentDescription = null,
             modifier = badge.size(16.dp),
-            tint = color,
+            tint = Color.White,
         )
     }
 }

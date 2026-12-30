@@ -40,11 +40,11 @@ internal val SightingSex.label: String
 
 @Composable
 internal fun SightingSexBadges(recorded: Set<SightingSex>, modifier: Modifier = Modifier) {
-    SightingBadges(SightingSex.progressOptions, recorded, { it.label }, modifier) { sex, color, badge ->
+    SightingBadges(recorded, { it.label }, modifier) { sex, badge ->
         Icon(
             painter = painterResource(if (sex == SightingSex.MALE) R.drawable.ic_male else R.drawable.ic_female),
             contentDescription = null,
-            tint = color,
+            tint = Color.White,
             modifier = badge.size(16.dp),
         )
     }
@@ -52,12 +52,12 @@ internal fun SightingSexBadges(recorded: Set<SightingSex>, modifier: Modifier = 
 
 @Composable
 internal fun <T> SightingBadges(
-    options: List<T>,
     recorded: Set<T>,
     label: (T) -> String,
     modifier: Modifier = Modifier,
-    content: @Composable (T, Color, Modifier) -> Unit,
+    content: @Composable (T, Modifier) -> Unit,
 ) {
+    if (recorded.isEmpty()) return
     Row(
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -66,15 +66,8 @@ internal fun <T> SightingBadges(
             .background(Color(0xD9212422))
             .padding(horizontal = 5.dp, vertical = 1.dp),
     ) {
-        options.forEach { option ->
-            val isRecorded = option in recorded
-            content(
-                option,
-                if (isRecorded) Color.White else Color(0xFF999C99),
-                Modifier.clearAndSetSemantics {
-                    contentDescription = "${label(option)}: ${if (isRecorded) "recorded" else "still to find"}"
-                },
-            )
+        recorded.forEach { option ->
+            content(option, Modifier.clearAndSetSemantics { contentDescription = "${label(option)} recorded" })
         }
     }
 }

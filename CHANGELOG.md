@@ -7,13 +7,14 @@ Requirement and decision ids (`M##`, `D##`) point into `DESIGN.md`, where the re
 ---
 
 ## Unreleased
+- Show only the sexes and insect stages you have recorded, on the grid and the species page. Unrecorded ones no longer appear greyed out. (D108, D111)
 - Show male and female badges on the grid after a tagged sighting. Override them for any animal under ⋯ → Sexual dimorphism. (D108)
-- Choose **Pair** to record a male and female together in one sighting and light both badges. (D108)
+- Choose **Pair** to record a male and female together in one sighting and show both badges. (D108)
 - Swipe through all linked photos by capture date from a species cover. Open the original in Google Photos from the species menu (TL-56, D133).
 - Filter by Animals or Non-animals and track both collections in Stats and unlocks. Six native cacti join the field guide with offline illustrations and maps. You can also add cacti by hand or through GBIF (TL-43, D132, D134).
 - Move ⋯ to the species name row beside the first sighting date. The menu shows the current cover, expandable Display choices, links and species actions.
 - Find the Eighty-eight butterfly by alternate names and merge a duplicate custom card into a chosen catalogue species.
-- Enable sexual dimorphism on an animal’s detail page to track both sexes on its card.
+- Enable sexual dimorphism on an animal’s detail page to offer the sex picker during capture.
 - Show male and female together on all 12 illustrated species with catalogue sex guides.
 - Pinch or double-tap an expanded cover, reference photo or sighting to zoom. Pan while magnified.
 - Keep grid rows aligned while scrolling in either direction.

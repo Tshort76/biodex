@@ -32,7 +32,7 @@ class SummaryAssemblyTest {
         }
     }
 
-    @Test fun manualTrackingShowsBothBadgesBeforeAnySightings() {
+    @Test fun manualTrackingRecordsNoSexBeforeAnySightings() {
         val bird = species("hooded-merganser", 1, SpeciesSource.USER)
         val index = SummaryIndex(emptyList(), emptyList(), mapOf(bird.id to true))
         val summary = index.summary(bird)

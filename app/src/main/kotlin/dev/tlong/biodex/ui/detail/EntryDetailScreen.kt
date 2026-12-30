@@ -36,11 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import dev.tlong.biodex.domain.InsectStage
 import dev.tlong.biodex.domain.Kingdom
-import dev.tlong.biodex.domain.SightingSex
 import dev.tlong.biodex.domain.SpeciesDetail
-import dev.tlong.biodex.domain.TaxClass
 import dev.tlong.biodex.ui.common.DexBackBar
 import dev.tlong.biodex.ui.common.RangeMap
 import dev.tlong.biodex.ui.common.ScientificName
@@ -153,18 +150,8 @@ private fun DetailBody(
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.fg,
             )
-            if (captures.isNotEmpty()) {
-                if (summary.taxClass == TaxClass.INSECT) {
-                    InsectStage.entries.forEach { stage ->
-                        ProgressLabel(stage.label, stage in summary.recordedInsectStages)
-                    }
-                }
-                if (summary.tracksSex) {
-                    SightingSex.progressOptions.forEach { sex ->
-                        ProgressLabel("${sex.symbol} ${sex.label}", sex in summary.recordedSexes)
-                    }
-                }
-            }
+            summary.recordedInsectStages.forEach { RecordedLabel(it.label) }
+            if (summary.tracksSex) summary.recordedSexes.forEach { RecordedLabel("${it.symbol} ${it.label}") }
         }
         IconButton(onClick = onCapture, modifier = Modifier.size(48.dp)) {
             Box(
@@ -244,15 +231,12 @@ private fun DetailBody(
 }
 
 @Composable
-private fun ProgressLabel(label: String, recorded: Boolean) {
-    val colors = DexTheme.colors
+private fun RecordedLabel(label: String) {
     Text(
-        "$label ${if (recorded) "✓" else "○"}",
-        color = if (recorded) colors.ok else colors.muted,
+        "$label ✓",
+        color = DexTheme.colors.ok,
         style = MaterialTheme.typography.labelMedium,
-        modifier = Modifier.padding(start = 10.dp).semantics {
-            stateDescription = if (recorded) "Recorded" else "Still to find"
-        },
+        modifier = Modifier.padding(start = 10.dp),
     )
 }
 

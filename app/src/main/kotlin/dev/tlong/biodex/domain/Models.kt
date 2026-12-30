@@ -194,8 +194,6 @@ enum class SightingSex {
     MALE, FEMALE, PAIR;
 
     companion object {
-        val progressOptions = listOf(MALE, FEMALE)
-
         fun fromStoredName(name: String?): SightingSex? = entries.firstOrNull { it.name == name }
     }
 }

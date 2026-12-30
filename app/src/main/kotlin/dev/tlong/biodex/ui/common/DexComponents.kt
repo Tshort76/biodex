@@ -25,7 +25,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.tlong.biodex.domain.TaxClass
 import dev.tlong.biodex.domain.SpeciesSummary
 import dev.tlong.biodex.ui.theme.DexTheme
 
@@ -216,7 +215,7 @@ fun SpeciesCell(
             )
         }
         val rating = species.bestRatingHalfStars
-        if (rating != null || species.taxClass == TaxClass.INSECT || species.tracksSex) {
+        if (rating != null || species.recordedInsectStages.isNotEmpty() || species.tracksSex) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = Modifier.align(Alignment.TopStart).padding(4.dp),
@@ -231,9 +230,7 @@ fun SpeciesCell(
                         empty = Color.White,
                     )
                 }
-                if (species.taxClass == TaxClass.INSECT) {
-                    InsectStageBadges(species.recordedInsectStages)
-                }
+                InsectStageBadges(species.recordedInsectStages)
                 if (species.tracksSex) SightingSexBadges(species.recordedSexes)
             }
         }
