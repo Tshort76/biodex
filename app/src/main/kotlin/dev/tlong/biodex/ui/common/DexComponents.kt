@@ -17,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -144,6 +146,7 @@ fun SpeciesCell(
                 if (accented) colors.accent else colors.rule,
                 RoundedCornerShape(10.dp),
             )
+            .semantics { stateDescription = if (species.caught) "Caught" else "Uncaught" }
             .clickable(onClick = onClick),
     ) { source ->
         val lightPaper = source is TileImage.Sketch && colors.sketchShade.alpha == 0f
@@ -177,41 +180,10 @@ fun SpeciesCell(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        val imageFailed = source == null
-        if (species.caught) {
-            // M44. Filled and green when the cell is showing a shape, quiet when it is
-            // showing a picture: the tick has to carry "caught" on its own exactly when
-            // there is no photograph doing it.
-            val loud = tileWearsLoudTick(
-                state = tileState,
-                showingSilhouette = imageFailed,
-            )
-            if (species.shinyCount > 0) {
-                Sparkle(
-                    Modifier.align(Alignment.TopEnd).padding(4.dp)
-                        .clip(CircleShape).background(colors.warnSoft).padding(2.dp),
-                    description = "Caught, Shiny",
-                )
-            } else Text(
-                text = "✓",
-                style = if (loud) {
-                    MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
-                } else {
-                    MaterialTheme.typography.labelSmall
-                },
-                // On the filled tick the ground is the accent green, so the mark itself
-                // takes the page colour — which keeps it legible in both themes, where a
-                // white one would vanish against the lighter green of the dark palette.
-                color = if (loud) colors.bg else colors.ok,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(4.dp)
-                    .clip(CircleShape)
-                    .background(if (loud) colors.ok else colors.accentSoft)
-                    .padding(
-                        horizontal = if (loud) 7.dp else 5.dp,
-                        vertical = if (loud) 2.dp else 1.dp,
-                    ),
+        if (species.caught && species.shinyCount > 0) {
+            Sparkle(
+                Modifier.align(Alignment.TopEnd).padding(4.dp)
+                    .clip(CircleShape).background(colors.warnSoft).padding(2.dp),
             )
         }
         val rating = species.bestRatingHalfStars

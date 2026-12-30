@@ -47,10 +47,6 @@ fun tileDrawsDimmed(state: TileState): Boolean = state == TileState.UNCAUGHT
 /** A sighting without a photo keeps its accent even when artwork is available. */
 fun tileWearsAccentChrome(state: TileState): Boolean = state == TileState.CAUGHT_NO_OWN_PHOTO
 
-/** A stronger check distinguishes a caught silhouette when all local images failed. */
-fun tileWearsLoudTick(state: TileState, showingSilhouette: Boolean): Boolean =
-    state != TileState.UNCAUGHT && showingSilhouette
-
 /** The glyph in the label; null for the two states that carry no mark. */
 fun tileGlyph(state: TileState): String? =
     if (state == TileState.CAUGHT_NO_OWN_PHOTO) LEAF_GLYPH else null

@@ -91,7 +91,7 @@ fun planCaptureDeletion(
  * row — its date, its coordinates, its label, its note — is untouched, and so is the entry.
  * The favourite is left alone too: the entry-status query falls through a photoless favourite
  * to the highest-rated capture with a thumbnail, and if none does the tile draws the
- * reference picture with M44's tick, which is the honest state.
+ * reference picture, or M44's accent silhouette when there is none.
  */
 data class PhotoUnlinkPlan(
     val captureId: String,
