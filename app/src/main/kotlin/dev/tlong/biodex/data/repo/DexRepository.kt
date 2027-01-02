@@ -59,6 +59,7 @@ class DexRepository(
         val ecosystems: List<Ecosystem>,
         val sketches: SketchIndex,
         val allById: Map<String, SpeciesEntity>,
+        val regions: List<Region>,
     )
 
     // Keep the region and its rows together through a switch, even with replay.
@@ -69,13 +70,19 @@ class DexRepository(
             regionRows,
             ecosystemRows(id),
         ) { species, listings, regions, ecosystems ->
+            val byId = species.associateBy { it.id }
+            val byRegion = listings.groupBy { it.regionId }
             RegionView(
                 id = id,
                 name = if (id == ALL_REGIONS_ID) ALL_REGIONS_NAME else regions.find { it.id == id }?.name.orEmpty(),
                 species = dexView(id, species, listings, regions.map { it.id }),
                 ecosystems = ecosystems.map { it.toDomain() },
                 sketches = SketchIndex(species, assets),
-                allById = species.associateBy { it.id },
+                allById = byId,
+                regions = regions.map { region ->
+                    val classes = byRegion[region.id].orEmpty().mapNotNullTo(mutableSetOf()) { byId[it.speciesId]?.taxClass }
+                    Region(region.id, region.name, classes)
+                } + Region(ALL_REGIONS_ID, ALL_REGIONS_NAME, species.mapTo(mutableSetOf()) { it.taxClass }),
             )
         }
     }.shared()
@@ -89,12 +96,7 @@ class DexRepository(
             db.ecosystemDao().observeEcosystems(regionId)
         }
 
-    /** D94: every bundled region, in picker order, then D95's All view when there are two. */
-    fun regions(): Flow<List<Region>> =
-        regionRows.map { rows ->
-            val regional = rows.map { Region(it.id, it.name) }
-            if (regional.size < 2) regional else regional + Region(ALL_REGIONS_ID, ALL_REGIONS_NAME)
-        }
+    fun regions(): Flow<List<Region>> = regionView.map { it.regions }.distinctUntilChanged()
 
     private val grid = regionRows.map { regions ->
         val region = regions.firstOrNull()

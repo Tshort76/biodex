@@ -11,7 +11,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.tlong.biodex.appContainer
+import dev.tlong.biodex.data.repo.ALL_REGIONS_ID
 import dev.tlong.biodex.data.usage.Action
 import dev.tlong.biodex.domain.Region
 import dev.tlong.biodex.ui.common.PrimaryCta
@@ -61,6 +63,7 @@ fun DexGridRoute(
     val viewModel: DexGridViewModel = viewModel(factory = DexGridViewModel.factory(container))
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val regions by viewModel.regions.collectAsStateWithLifecycle()
+    val showcase by viewModel.showcase.collectAsStateWithLifecycle()
     val activeRegion by viewModel.activeRegion.collectAsStateWithLifecycle()
     // A cached grid may still show the old catch status until Room emits.
     val target = scrollToSpeciesId?.let { id -> state.unfiltered.find { it.id == id && it.caught } }
@@ -104,6 +107,8 @@ fun DexGridRoute(
         onArrivalHandled = onArrivalHandled,
         regions = regions,
         activeRegionId = activeRegion,
+        showcase = showcase,
+        onShowcase = viewModel::onShowcase,
         onRegion = {
             container.usage.record(Action.REGION)
             viewModel.onRegion(it)
@@ -126,16 +131,21 @@ fun DexGridScreen(
     note: String? = null,
     onArrivalHandled: () -> Unit = {},
     regions: List<Region> = emptyList(),
-    activeRegionId: String = "",
+    activeRegionId: String = ALL_REGIONS_ID,
+    showcase: Boolean = true,
+    onShowcase: (Boolean) -> Unit = {},
     onRegion: (String) -> Unit = {},
     onClearFilters: () -> Unit = {},
 ) {
     val colors = DexTheme.colors
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val gridState = rememberLazyGridState()
+    val spans = remember(showcase, state.species) {
+        if (showcase) showcaseSpans(state.species) else null
+    }
     // Save the inputs alongside the scroll position so Back preserves both.
     val inputs = listOf(activeRegionId, state.sort.name, state.query, state.filters.caught.name,
-        state.filters.taxClass?.name.orEmpty(), state.filters.shinyOnly.toString())
+        state.filters.collection.name, state.filters.taxClass?.name.orEmpty(), state.filters.shinyOnly.toString())
     var shownInputs by rememberSaveable { mutableStateOf(ArrayList(inputs)) }
     var highlighted by remember { mutableStateOf<String?>(null) }
     var shownNote by remember { mutableStateOf<String?>(null) }
@@ -173,16 +183,16 @@ fun DexGridScreen(
                     .padding(horizontal = 4.dp),
             ) {
                 Column(Modifier.padding(horizontal = 8.dp)) {
-                    GridAppBar(
-                        regionLabel = state.regionLabel,
-                        regions = regions,
-                        activeRegionId = activeRegionId,
-                        onRegion = onRegion,
-                        onOpenStats = onOpenStats,
-                        onAddPhoto = onAddPhoto,
-                        onOpenSettings = onOpenSettings,
+                    GridToolbar(
+                        state, onQueryChange, onFilters, onSort, showcase,
+                        onShowcase = {
+                            if (it != showcase) {
+                                gridState.requestScrollToItem(gridState.firstVisibleItemIndex)
+                                onShowcase(it)
+                            }
+                        },
+                        regions, activeRegionId, onRegion, onOpenStats, onAddPhoto, onOpenSettings,
                     )
-                    GridToolbar(state, onQueryChange, onFilters, onSort)
                     // D78, D81: a search the dex does not hold is where a species is added by name —
                     // offered even when near-misses are listed, since none of them is the one typed.
                     if (!state.loading && state.addableName != null) {
@@ -191,7 +201,7 @@ fun DexGridScreen(
                 }
                 when {
                     state.loading -> CentredNote("Loading the catalogue…")
-                    state.species.isEmpty() && state.isFiltered -> Column(
+                    state.species.isEmpty() && (state.isFiltered || activeRegionId != ALL_REGIONS_ID) -> Column(
                         modifier = Modifier.fillMaxSize(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
@@ -202,20 +212,23 @@ fun DexGridScreen(
                     state.species.isEmpty() -> CentredNote("The catalogue is empty.")
                     else -> LazyVerticalGrid(
                         state = gridState,
-                        columns = GridCells.Fixed(if (landscape) 6 else 3),
+                        columns = GridCells.Fixed(if (showcase || landscape) 6 else 3),
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        contentPadding = PaddingValues(horizontal = if (showcase) 8.dp else 0.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (showcase) 10.dp else 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (showcase) 16.dp else 4.dp),
                     ) {
-                        items(state.species, key = { it.id }) { species ->
-                            SpeciesCell(
-                                species = species,
-                                onClick = { onOpenSpecies(species.id) },
-                                modifier = if (species.id == highlighted) {
-                                    Modifier.border(3.dp, colors.accent, RoundedCornerShape(10.dp))
-                                } else Modifier,
-                            )
+                        itemsIndexed(
+                            state.species,
+                            key = { _, species -> species.id },
+                            span = { index, _ -> GridItemSpan(spans?.get(index) ?: 1) },
+                        ) { index, species ->
+                            val modifier = if (species.id == highlighted) {
+                                Modifier.border(3.dp, colors.accent, RoundedCornerShape(10.dp))
+                            } else Modifier
+                            val open = { onOpenSpecies(species.id) }
+                            if (spans == null) SpeciesCell(species, open, modifier)
+                            else ShowcaseCell(species, spans[index] == 6, modifier, open)
                         }
                     }
                 }

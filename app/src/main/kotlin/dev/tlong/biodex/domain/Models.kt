@@ -181,7 +181,7 @@ object UsesNote {
 }
 
 /** D94: a regional dex the user can switch to — one per bundled catalogue asset. */
-data class Region(val id: String, val name: String)
+data class Region(val id: String, val name: String, val classes: Set<TaxClass> = emptySet())
 
 data class Ecosystem(
     val id: String,
@@ -256,6 +256,9 @@ data class SpeciesSummary(
     val recordedSexes: Set<SightingSex> = emptySet(),
     val recordedInsectStages: Set<InsectStage> = emptySet(),
     val bestRatingHalfStars: Int? = null,
+    val coverAspect: Float? = null,
+    val coverShiny: Boolean = false,
+    val coverRatingHalfStars: Int? = null,
     val coverFraming: PhotoFraming? = null,
     val coverCaptureId: String? = null,
     val shinyCount: Int = 0,

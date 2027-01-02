@@ -84,7 +84,7 @@ internal fun SpeciesCover(
             val model = when (source) {
                 is TileImage.Sketch -> source.asset
                 is TileImage.OwnThumbnail -> framedModel(
-                    ownedFileModel(context.filesDir, source.path), species.coverFraming,
+                    ownedFileModel(context.filesDir, source.path), species.coverFraming, full = !grid,
                 )
             }
             AsyncImage(

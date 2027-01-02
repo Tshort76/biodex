@@ -6,7 +6,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.tlong.biodex.AppContainer
+import dev.tlong.biodex.data.photo.CoverDimensions
+import dev.tlong.biodex.data.repo.ALL_REGIONS_ID
 import dev.tlong.biodex.data.repo.DexRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import dev.tlong.biodex.data.settings.AppSettings
 import dev.tlong.biodex.domain.Region
 import dev.tlong.biodex.domain.TaxClass
@@ -21,6 +25,7 @@ import kotlinx.coroutines.flow.update
 class DexGridViewModel(
     private val repository: DexRepository,
     private val settings: AppSettings,
+    dimensions: CoverDimensions,
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
@@ -30,7 +35,9 @@ class DexGridViewModel(
     private val sort = settings.dexSort.map(::dexSortFromWireName)
 
     val uiState: StateFlow<DexGridUiState> = dexGridUiState(
-        species = repository.speciesSummaries(),
+        species = repository.speciesSummaries().map { rows ->
+            rows.map { dimensions.withAspect(it) }
+        }.flowOn(Dispatchers.IO),
         progress = repository.dexProgress(),
         query = query,
         filters = filters,
@@ -45,6 +52,7 @@ class DexGridViewModel(
     fun clearFilters() {
         query.value = ""
         filters.value = DexGridFilters()
+        onRegion(ALL_REGIONS_ID)
     }
 
     fun revealCapture(taxClass: TaxClass, hasShiny: Boolean): DexGridFilters {
@@ -65,7 +73,10 @@ class DexGridViewModel(
         settings.setDexSort(value.wireName)
     }
 
-    /** D94: the regions the header's pill switches between, and the one on screen. */
+    val showcase = settings.showcase
+
+    fun onShowcase(enabled: Boolean) = settings.setShowcase(enabled)
+
     val regions: StateFlow<List<Region>> = repository.regions()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -78,7 +89,9 @@ class DexGridViewModel(
 
     companion object {
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
-            initializer { DexGridViewModel(container.dexRepository, container.settings) }
+            initializer {
+                DexGridViewModel(container.dexRepository, container.settings, CoverDimensions(container.appContext.filesDir))
+            }
         }
     }
 }

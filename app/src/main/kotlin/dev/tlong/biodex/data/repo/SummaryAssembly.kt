@@ -65,6 +65,8 @@ internal class SummaryIndex(
             sketchId = sketchId,
             coverCaptureId = status?.coverCaptureId,
             shinyCount = status?.shinyCount ?: 0,
+            coverShiny = status?.coverShiny == true,
+            coverRatingHalfStars = status?.coverRatingHalfStars,
             coverFraming = PhotoFraming.decode(status?.coverFraming),
             regionId = row.regionId,
             dexNumber = row.dexNumber,

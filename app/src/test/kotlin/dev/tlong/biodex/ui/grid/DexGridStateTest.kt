@@ -49,6 +49,43 @@ class DexGridStateTest {
         captureCount = if (caught) 1 else 0,
     )
 
+    @Test fun showcaseFitsCompleteRowsWithoutReorderingOrDroppingResults() {
+        val rows = (1..35).map { n ->
+            species(n, "Bird ${36 - n}", TaxClass.BIRD, emptyList(), caught = true).copy(
+                coverAspect = when (n % 3) { 0 -> null; 1 -> 1.6f; else -> 0.7f },
+                coverShiny = n % 7 == 0, coverRatingHalfStars = n % 7,
+                bestRatingHalfStars = n % 7, caughtAt = n.toLong(),
+            )
+        }
+        DexSort.entries.forEach { sort ->
+            val ordered = filterSpecies(rows, "", DexGridFilters(), sort)
+            for (size in 0..ordered.size) {
+                val spans = showcaseSpans(ordered.take(size))
+                assertEquals(size, spans.size)
+                var index = 0
+                while (index < size) {
+                    val width = spans[index]
+                    assertTrue(width in listOf(2, 3, 6))
+                    repeat(6 / width) { assertEquals(width, spans[index++]) }
+                }
+                assertEquals(size, index)
+            }
+        }
+    }
+
+    @Test fun showcaseFavorsTheDisplayedPhotoOverOtherSightings() {
+        val sketch = species(1, "Owl", TaxClass.BIRD, emptyList())
+        val portrait = sketch.copy(coverAspect = .8f, bestRatingHalfStars = 6, shinyCount = 1)
+        val landscape = sketch.copy(coverAspect = 1.6f)
+        fun firstWidth(first: SpeciesSummary, third: SpeciesSummary) =
+            showcaseSpans(listOf(first, sketch, third, sketch, sketch)).first()
+        assertEquals(3, firstWidth(portrait, landscape))
+        assertEquals(6, firstWidth(landscape, portrait))
+        assertEquals(6, firstWidth(portrait.copy(coverRatingHalfStars = 6), landscape))
+        assertEquals(6, firstWidth(portrait.copy(coverShiny = true), landscape.copy(coverRatingHalfStars = 6)))
+        assertEquals(listOf(3, 3, 3, 3), showcaseSpans(List(4) { sketch }).toList())
+    }
+
     @Test fun collectionNarrowsClassesAndKeepsCompatibleSelections() {
         val bird = species(1, "Owl", TaxClass.BIRD, emptyList())
         val cactus = species(2, "Cholla", TaxClass.CACTUS, emptyList(), caught = true)

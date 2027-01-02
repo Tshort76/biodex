@@ -26,6 +26,8 @@ data class EntryStatusRow(
     val larvaRecorded: Boolean = false,
     val adultRecorded: Boolean = false,
     val bestRatingHalfStars: Int? = null,
+    val coverShiny: Boolean = false,
+    val coverRatingHalfStars: Int? = null,
     val coverFraming: String? = null,
     val coverCaptureId: String? = null,
     val shinyCount: Int = 0,
@@ -170,6 +172,7 @@ interface EntryDao {
                (SELECT MAX(c.ratingHalfStars) FROM captures c
                   WHERE c.speciesId = e.speciesId AND c.photoUri IS NOT NULL) AS bestRatingHalfStars,
                CASE WHEN cover.id = e.favoriteCaptureId THEN cover.id END AS coverCaptureId,
+               COALESCE(cover.shiny, 0) AS coverShiny, cover.ratingHalfStars AS coverRatingHalfStars,
                cover.thumbPath AS thumbPath, cover.framing AS coverFraming
         FROM entries e
         LEFT JOIN captures cover ON cover.id = COALESCE(

@@ -1,95 +1,35 @@
 package dev.tlong.biodex.ui.grid
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.selected
-import dev.tlong.biodex.R
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import dev.tlong.biodex.data.repo.ALL_REGIONS_ID
+import dev.tlong.biodex.domain.Region
 import dev.tlong.biodex.ui.common.Sparkle
 import dev.tlong.biodex.ui.theme.DexTheme
-
-@Composable
-private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
-    val colors = DexTheme.colors
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(colors.codeBg)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-    ) {
-        Icon(painterResource(R.drawable.ic_search_species), null, Modifier.size(18.dp), tint = colors.muted)
-        Box(modifier = Modifier.weight(1f)) {
-            if (query.isEmpty()) {
-                Text(
-                    text = "Search species…",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.muted,
-                )
-            }
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = TextStyle(
-                    color = colors.fg,
-                    fontSize = MaterialTheme.typography.bodyMedium.fontSize,
-                ),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(colors.accent),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        if (query.isNotEmpty()) {
-            Text(
-                text = "✕",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.muted,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(onClickLabel = "Clear search") { onQueryChange("") }
-                    .padding(horizontal = 4.dp),
-            )
-        }
-    }
-}
-
 
 private enum class GridSheet { FILTERS, SORT }
 
@@ -100,32 +40,32 @@ internal fun GridToolbar(
     onQueryChange: (String) -> Unit,
     onFilters: (DexGridFilters) -> Unit,
     onSort: (DexSort) -> Unit,
+    showcase: Boolean,
+    onShowcase: (Boolean) -> Unit,
+    regions: List<Region>,
+    activeRegionId: String,
+    onRegion: (String) -> Unit,
+    onOpenStats: () -> Unit,
+    onAddPhoto: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val colors = DexTheme.colors
     val filters = state.filters
     var sheet by remember { mutableStateOf<GridSheet?>(null) }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(bottom = if (filters.isEmpty) 8.dp else 0.dp),
-    ) {
-        Box(Modifier.weight(1f)) { SearchField(state.query, onQueryChange) }
-        IconButton(onClick = { sheet = GridSheet.FILTERS }) {
-            Icon(
-                painterResource(R.drawable.ic_grid_filters),
-                contentDescription = "Filters",
-                tint = if (filters.isEmpty) colors.muted else colors.accent,
-            )
-        }
-        IconButton(onClick = { sheet = GridSheet.SORT }) {
-            Icon(
-                painterResource(R.drawable.ic_grid_sort),
-                contentDescription = "Sort by ${state.sort.label()}",
-                tint = if (state.sort == DexSort.DEFAULT) colors.muted else colors.accent,
-            )
-        }
-    }
-    if (!filters.isEmpty) {
+    val regional = activeRegionId != ALL_REGIONS_ID
+    val filtered = regional || !filters.isEmpty
+    GridAppBar(
+        state, filtered, onQueryChange,
+        openFilters = { sheet = GridSheet.FILTERS },
+        openSort = { sheet = GridSheet.SORT },
+        onOpenStats, onAddPhoto, onOpenSettings,
+    )
+    if (filtered) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (regional) {
+                val name = regions.find { it.id == activeRegionId }?.name ?: state.regionLabel
+                ActiveFilter(name) { onRegion(ALL_REGIONS_ID) }
+            }
             if (filters.caught != CaughtFilter.ALL) {
                 ActiveFilter(filters.caught.label) { onFilters(filters.copy(caught = CaughtFilter.ALL)) }
             }
@@ -149,6 +89,11 @@ internal fun GridToolbar(
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             when (current) {
                 GridSheet.SORT -> {
+                    Text("View & Sort", style = MaterialTheme.typography.headlineSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(!showcase, { onShowcase(false) }, { Text("Compact") })
+                        FilterChip(showcase, { onShowcase(true) }, { Text("Showcase") })
+                    }
                     Text("Sort by", style = MaterialTheme.typography.titleMedium)
                     DexSort.entries.forEach { order ->
                         val active = order == state.sort
@@ -166,6 +111,14 @@ internal fun GridToolbar(
                 }
                 GridSheet.FILTERS -> {
                     var draft by remember(filters) { mutableStateOf(filters) }
+                    var region by remember(activeRegionId) { mutableStateOf(activeRegionId) }
+                    Text("Region", style = MaterialTheme.typography.titleMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(region == ALL_REGIONS_ID, { region = ALL_REGIONS_ID }, { Text("All") })
+                        regions.filter { it.id != ALL_REGIONS_ID }.forEach { item ->
+                            FilterChip(region == item.id, { region = item.id }, { Text(item.name) })
+                        }
+                    }
                     Text("Catch status", style = MaterialTheme.typography.titleMedium)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CaughtFilter.entries.forEach { status ->
@@ -209,7 +162,8 @@ internal fun GridToolbar(
                             onClick = { draft = draft.copy(taxClass = null) },
                             label = { Text("All classes") },
                         )
-                        classChips(draft, state.availableClasses).forEach { taxClass ->
+                        val classes = regions.find { it.id == region }?.classes ?: state.availableClasses
+                        classChips(draft, classes).forEach { taxClass ->
                             FilterChip(
                                 selected = draft.taxClass == taxClass,
                                 onClick = { draft = draft.copy(taxClass = taxClass) },
@@ -221,10 +175,14 @@ internal fun GridToolbar(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        TextButton(onClick = { draft = DexGridFilters() }) { Text("Clear") }
+                        TextButton(onClick = {
+                            draft = DexGridFilters()
+                            region = ALL_REGIONS_ID
+                        }) { Text("Clear") }
                         Button(
                             modifier = Modifier.weight(1f),
                             onClick = {
+                                if (region != activeRegionId) onRegion(region)
                                 onFilters(draft)
                                 sheet = null
                             },

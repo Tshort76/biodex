@@ -34,7 +34,7 @@ v28.25 (2026-12-12) moves photo credits to the viewer and simplifies the cover c
 
 ## 2. Core concepts / domain model
 
-**Region** *(revised, see D94, D95)* is the top-level scope of a catalogue, and a regional dex is named `<Region> BioDex`. v4 shipped exactly one, the **Pacific USA BioDex** (region id `pacific`, display name "Pacific USA"); v27 adds the **Argentina BioDex** (`argentina`), and the region pill switches between them. Each region is its own list: its own species, ecosystems, numbering and meters. But a species is one species: one found in both is one entry listed in each, so a catch in either counts in both (D95), and the pill's **All regions** shows every species in every dex. The region is visible in the UI as a pill beside the product name — the app is called BioDex, the region says which BioDex you are looking at — and it keys the catalogue so a second region (an "Eastern USA BioDex", say) can be added later as content, not schema.
+**Region** (D94, D95, D136) filters one collection. Pacific USA and Argentina each have their own numbering, ecosystems and meters. Shared species have one entry and catches count in both. With no region filter, the Dex includes every species once, including additions made outside a regional catalogue.
 
 **Collection** (D134) groups species into **Animals** and **Non-animals** for progress and filtering. The stored kingdom field distinguishes animals, fungi and cacti. Each species retains its biological lineage.
 
@@ -120,7 +120,7 @@ Each requirement is testable as written. M01–M21 and S01–S08 are shipped; v4
 
 ### MUST
 
-- **M01** *(revised, D117)* — A fixed-row grid shows the current region in the saved sort order. Stats holds the collection counts (D134). Uncaught entries have faded ink drawings. Caught entries have a check and the chosen cover (M46). Names and ratings overlay the image (D131).
+- **M01** *(revised, D136)* — Showcase and Compact use the same saved order. Uncaught drawings are faded. Caught species show the chosen cover (M46). Stats holds collection counts (D134).
 - **M02** *(revised, see D29)* — User-added species appear in the same grid after both curated lists, visually marked as user-added, and counted in their kingdom's progress numbers on both sides of the fraction: two of the user's own birds over a 120-animal catalogue read `2/122`.
 - **M03** — Tapping any species opens its detail screen.
 - **M04** *(revised, D120)* — Species detail shows a large cover, names, a date tag for the earliest sighting, adjacent information and photo links, a single sighting list, range, habitat with ecosystems, and applicable uses and cautions. The Sightings header includes a + even before the first record (D121).
@@ -142,14 +142,14 @@ Each requirement is testable as written. M01–M21 and S01–S08 are shipped; v4
 - **M20** *(revised, see D69, D73)* — A new species is added only once the lookup has found it: offline, or when the lookup finds nothing, the card says so and adds nothing (D73). ~~The species is created immediately from the name alone and marked "details pending"~~. A species already saved "details pending" before v24 is still backfilled automatically the next time the app is online and the entry is opened, through the same confirmation card, and can be filled in by hand there. Registration never blocks on the network.
 - **M21** — Every auto-populated field remains editable afterward, and a field the user has edited is never overwritten by a later backfill.
 - **M22** *(revised, D134)* — Stats shows a meter for each collection. Curated and user-added species count toward their collection, including uncaught targets.
-- **M23** *(revised, D123)* — The filter sheet combines catch status and class. Offer classes present in the region and retain any selected class. Only active filters appear below search, each removable separately. Clearing filters preserves the saved sort order.
+- **M23** *(revised, D123, D136)* — The filter sheet combines region, catch status, Shiny, collection and class. Offer classes present in the region and retain any selected class. Only active filters appear below search, each removable separately. Clearing filters preserves the saved sort order.
 - **M24** *(revised, see D48, D59)* — A **species** with something to say shows a section between the habitat text and the photo strip; an animal reaches it on D48's edible tag alone, and one with neither tag nor caution shows nothing. It shows, in this order: the use tags; any `Caution:` sentence emphasised in the stop colour **above** the rest of the note; the curated note; when the plant is medicinal, one line naming the source, the record count and the activities ("Duke's records 105 traditional uses: astringent, diuretic, wound…"); and the disclaimer of M30. The *Food source* tag and the note are visibly the app's curated content; the medicinal line is visibly a source's, in the attribution register.
   A species with **neither a use tag nor a caution** shows nothing in that slot: habitat is followed directly by the photo strip. A species with a **caution and no uses** — every fungus that carries one, and a plant such as Western Wild Ginger — shows the warning alone: the section is headed "Caution" rather than "Uses", and carries no disclaimer, because a line about documented uses says nothing where none are shown.
 - **M25** *(revised, see D59)* — Every class has one silhouette: the seven animal classes and the three fungal growth forms. ~~Uncaught plants render one of five plant silhouettes — conifer tree, broadleaf tree, shrub, herb, fern — chosen by class, with conifer/broadleaf decided per species by the pipeline from GBIF's taxonomic class.~~
 - **M26** *(revised, see D46, D59)* — Fungi are numbered `F001` onward in their own field-guide order; animals keep `#001`–`#224`; ~~plants were `P001`–`P080`~~; the number marks the kingdom on detail headers, on the reveal and in search results. It is no longer drawn on a grid cell.
 - **M27** *(revised, see D59)* — For a user-added species GBIF's kingdom decides which extra fields the confirmation card shows. A fungus gets a growth-form picker (mushroom / bracket / other fungus, always the user's pick — GBIF's fungal classes say nothing about form) and a toggle to say GBIF got the kingdom wrong, which flips it to animal and back. A user-added species carries no use tag and no note. A GBIF match in Plantae is dropped before the card, and the flow lands on "no match". A details-pending species defaults to animal until backfill resolves its kingdom. ~~A plant got a growth-form picker, an edible toggle, a medicinal toggle defaulted from the bundled Duke's index and a caution pre-filled from a `Poison` record.~~
 - ~~**M28** — On the Register a Species screen the search field is pinned at the top, the photo row and the Register / Add-your-own actions are pinned at the bottom, and only the results list scrolls between them. With an empty query the list shows the whole catalogue in dex order, uncapped. Arriving with a pre-selected species, the list is scrolled so that species is visible and it is shown selected, with the Register button already naming it.~~ (struck, D78: the Register screen is gone; Identify lists nothing until a name is typed.)
-- **M29** *(revised, D130)* — BioDex appears on the launcher, share sheet, backup archive and in About. The home title shows the current region.
+- **M29** *(revised, D136)* — BioDex appears on the launcher, share sheet, backup archive and in About. A selected region appears as a removable filter.
 - **M30** *(revised, see D59)* — The app's only claim about a species' use is that the use is *documented for the species* by the curator (**food source**, the note). A detail screen **that shows a use** carries a one-line disclaimer beneath the section ("Documented uses of the species — not advice. Do your own research before eating or using anything."), and the Settings About section repeats it. A caution-only section carries no disclaimer (M24). The app never states that a photographed individual is that species — an identification candidate is always shown as a named service's suggestion, and is never auto-selected — never states a part is safe, and carries no "safe to eat" wording anywhere.
   The longer statement is not in the app at all. It sits once at the top of the README: *this is intended as a fun activity, and nothing in it should be construed as medical or dietary advice.* Repeating a paragraph of it on three screens was ceremony, and it was cut on 2026-09-02 at the user's direction.
 - ~~**M31** — The Register screen offers, for an attached photo in a plant context, an *Identify* action naming the service it will call. It is hidden for animals and fungi, which have no provider. Pressing it uploads a reduced copy of that photo (M36) and shows the service's candidates as a list the user chooses from. The app never selects a candidate itself, and the typed-name path of M07 still works exactly as it does today for every kingdom.~~ *(struck, see D59)*
@@ -646,6 +646,11 @@ A successful registration requests one confirmation haptic. Confirming a deletio
 The page follows the finger. BioDex prepares the previous and next entries, and only the selected page can start a missing-details lookup.
 Opening a cell starts browsing the species visible at that moment, in the active region, search, filters and sort order. Swiping stops at the first and last species. The photo strip still scrolls horizontally, and Back returns to the grid at its previous position.
 
+**D136 — Browse in Showcase or Compact.**
+Showcase opens by default. Alternate wide covers with pairs or trios in reading order. Give priority to Shiny, three-star and landscape photos while respecting the chosen cover and framing. Captions sit below the artwork. Compact keeps D131’s square cells. View & Sort remembers each choice independently. Changing views keeps the first visible species in sight.
+
+Search expands over the five actions. Back or keyboard Search restores them and retains the query. Choose a region in Filters. With no selection, show All regions and omit the chip. Remember the region across launches. Clear removes it along with the other filters.
+
 **D135 — No check mark on a caught card.**
 Why: the owner — "The green check in the top right of the species card in the list is not useful; we already show that the species was caught by showing a sighting or a colored picture." Both checks go, the quiet one on a picture and D38's filled one on a silhouette, which is already tinted green. The corner now holds only the Shiny mark (D125). Screen readers hear Caught or Uncaught on each card.
 
@@ -658,11 +663,11 @@ Tap a personal cover or choose Browse all photos from the species menu. Start at
 **D132 — Count cacti separately (TL-43).** *(Grouping superseded by D134.)*
 Cacti are a user-added collection with their own class filter and progress. Accept Cactaceae from GBIF and allow manual selection. The broader plant catalogue remains retired under D59.
 
-**D131 — Keep grid rows stable as covers load.**
+**D131 — Keep grid rows stable as covers load.** *(Compact only, D136.)*
 
 Use three columns in portrait and six in landscape with 4dp gaps and outer margins. Keep the complete photo or saved frame from D126. Put ratings at the upper left and names over a gradient at the bottom. Fit covers within square cells so image decoding never changes row positions.
 
-**D130 — Put the active region in the home title.**
+**D130 — Put the active region in the home title.** *(Home title superseded by D136.)*
 
 Tap the soft teal globe picker to switch regions. The globe and chevron stay in place as the label changes. The menu checks the current choice. Species detail shows counts as “Sightings (2)”. Settings puts explanations beside their controls in info dialogs and keeps warnings, results and storage counts visible.
 
@@ -824,7 +829,7 @@ Rejected: a browsable tree of the whole catalogue in any of its three forms (ans
 
 ## 6. Screens
 
-1. **Dex Grid** (home) — the Pacific USA catalogue as one grid in name order by default (D42), caught pictures in colour and uncaught ones dimmed, user-added species among them; search with filter and sort icons (M23, D123); a header with the region selector (D130), Stats, and the ＋ (capture from a photo, D78) and Settings buttons (D31); a search that finds nothing offers to add the name (D78).
+1. **Dex Grid** (home) — All regions by default, sorted by name (D42). The single toolbar contains Search, Filters, View & Sort, Stats, ＋ and Settings (D136). Search offers to add a missing name (D78).
 2. **Entry Detail** — everything about one species: canonical picture (or the user's own where the entry prefers it — M46; or silhouette), the cover menu (M46), ecosystems, the world range map (D34), habitat, then — for a plant with uses — the uses section with tags, note, caution and disclaimer, and nothing there for an animal or a plant without uses; then the user's photo strip and the sightings, folded (D99), and the Capture! button (D76). The "Wikipedia ↗" link sits beside the caught chip (D99).
 3. **Identify** (D78, D127) — Search by common or scientific name, or copy a name from Lens. Review the match and register a sighting or add a new species.
 4. **Add a Species** — the confirmation card for a user-added species, reached by name from the grid (D69) or from Identify with the photo it will capture (D78): the GBIF match with alternatives and its kingdom, found image and habitat text, the manual ecosystem multi-select; for a plant the growth-form pick, use toggles and uses note; accept, pick a different match, or edit by hand.
@@ -853,7 +858,7 @@ Navigation: Dex Grid is home. Grid → Entry Detail (tap a cell). The ＋ in the
 ## 8. Naming
 
 - **BioDex** is the product. Written as one word with a capital B and capital D everywhere the user can read it: launcher label, app bar, share sheets, backup archive, About.
-- A regional dex is **`<Region> BioDex`**. The home selector shows just the region name or **All regions** (D130).
+- A regional dex is **`<Region> BioDex`**. Only selected regions appear under search (D136).
 - Kingdoms are **animals**, **plants** and **fungi** in the UI (meters, stats headings), lower-case in prose. They label no filter control of their own (D28).
 - Plant classes are **trees, shrubs, herbs, ferns** as menu and bar labels; animal classes keep their existing labels.
 - Uses are **Food source** and **Medicinal** as menu options and tags; the section heading is **Uses**.

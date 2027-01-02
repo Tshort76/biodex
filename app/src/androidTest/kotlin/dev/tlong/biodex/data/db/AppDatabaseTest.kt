@@ -136,9 +136,15 @@ class AppDatabaseTest {
         // No favorite set yet: falls back to the earliest capture (S04's "defaults to first").
         assertEquals("thumbnails/c1.jpg", firstStatus.thumbPath)
 
+        db.captureDao().setRating("c1", 6)
+        db.captureDao().setRating("c2", 3)
+        db.captureDao().setShiny("c2", true)
         db.entryDao().setCover("heron", true, "c2")
         val favoriteStatus = db.entryDao().observeEntryStatuses().first().single()
         assertEquals("thumbnails/c2.jpg", favoriteStatus.thumbPath)
+        assertTrue(favoriteStatus.coverShiny)
+        assertEquals(3, favoriteStatus.coverRatingHalfStars)
+        assertEquals(6, favoriteStatus.bestRatingHalfStars)
     }
 
     @Test

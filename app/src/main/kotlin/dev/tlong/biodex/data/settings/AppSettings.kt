@@ -1,7 +1,7 @@
 package dev.tlong.biodex.data.settings
 
 import android.content.Context
-import dev.tlong.biodex.data.repo.DEFAULT_REGION_ID
+import dev.tlong.biodex.data.repo.ALL_REGIONS_ID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -82,6 +82,14 @@ class AppSettings(context: Context) {
     // not know the enum, which lives with the screen that uses it.
     // -----------------------------------------------------------------------
 
+    private val _showcase = MutableStateFlow(prefs.getBoolean(KEY_SHOWCASE, true))
+    val showcase = _showcase.asStateFlow()
+
+    fun setShowcase(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOWCASE, enabled).apply()
+        _showcase.value = enabled
+    }
+
     private val _dexSort = MutableStateFlow(prefs.getString(KEY_DEX_SORT, null))
     val dexSort: StateFlow<String?> = _dexSort.asStateFlow()
 
@@ -96,7 +104,7 @@ class AppSettings(context: Context) {
     // card without any of them knowing there is more than one region.
     // -----------------------------------------------------------------------
 
-    private val _activeRegion = MutableStateFlow(prefs.getString(KEY_ACTIVE_REGION, null) ?: DEFAULT_REGION_ID)
+    private val _activeRegion = MutableStateFlow(prefs.getString(KEY_ACTIVE_REGION, null) ?: ALL_REGIONS_ID)
 
     val activeRegion: StateFlow<String> = _activeRegion.asStateFlow()
 
@@ -109,10 +117,11 @@ class AppSettings(context: Context) {
         const val PREFS_NAME = "settings"
         private const val KEY_AUTO_OPEN_LENS = "auto_open_lens"
 
-        /** D94: absent until the user first switches region; the Pacific stands in. */
+        /** D94: absent until the user first switches region; all regions are visible. */
         const val KEY_ACTIVE_REGION = "active_region"
 
         /** D47: absent until the user picks an order; the grid's own default stands in. */
+        const val KEY_SHOWCASE = "dex_showcase"
         const val KEY_DEX_SORT = "dex_sort"
 
         /** Default off: linking, not storing, is the point (DESIGN.md D6/S03). */

@@ -7,6 +7,8 @@ Requirement and decision ids (`M##`, `D##`) point into `DESIGN.md`, where the re
 ---
 
 ## Unreleased
+- Browse larger covers in Showcase or switch to Compact under View & Sort. Both keep your search, order and place. (D136)
+- Search expands across a single toolbar. Choose a region in Filters or remove its chip to see all regions. Existing region choices are kept. (D136)
 - Remove the green check from caught species on the grid. The full-color picture already shows it. (M44, D135)
 - Show only the sexes and insect stages you have recorded, on the grid and the species page. Unrecorded ones no longer appear greyed out. (D108, D111)
 - Show male and female badges on the grid after a tagged sighting. Override them for any animal under ⋯ → Sexual dimorphism. (D108)
